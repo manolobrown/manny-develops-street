@@ -1,12 +1,15 @@
 import type { MetadataRoute } from "next";
 import { getJournalPosts } from "@/lib/journal";
 import { SERIES } from "@/content/series";
-import { getSeriesPhotos, photoHref, seriesLastModified } from "@/lib/photos";
+import { photoHref, seriesLastModified } from "@/lib/photos";
+import { absoluteSrc, getAllPhotosLive } from "@/lib/photos-live";
 import { SITE } from "@/lib/site";
 
 const STATIC_ROUTES = ["/", "/work", "/journal", "/shop", "/about", "/contact"];
 
-export default function sitemap(): MetadataRoute.Sitemap {
+export const revalidate = 3600;
+
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const latestWork = new Date(Math.max(...SERIES.map((s) => seriesLastModified(s.slug).getTime())));
 
   const staticEntries = STATIC_ROUTES.map((path) => ({
@@ -23,15 +26,13 @@ export default function sitemap(): MetadataRoute.Sitemap {
     priority: 0.8,
   }));
 
-  const photoEntries = SERIES.flatMap((s) =>
-    getSeriesPhotos(s.slug).map((p) => ({
-      url: `${SITE}${photoHref(p)}`,
-      lastModified: new Date(`${p.modified}T12:00:00Z`),
-      changeFrequency: "yearly" as const,
-      priority: 0.5,
-      images: [`${SITE}${p.src}`],
-    })),
-  );
+  const photoEntries = (await getAllPhotosLive()).map((p) => ({
+    url: `${SITE}${photoHref(p)}`,
+    lastModified: new Date(`${p.modified}T12:00:00Z`),
+    changeFrequency: "yearly" as const,
+    priority: 0.5,
+    images: [absoluteSrc(p.src, SITE)],
+  }));
 
   const journalEntries = getJournalPosts().map((p) => ({
     url: `${SITE}/journal/${p.slug}`,

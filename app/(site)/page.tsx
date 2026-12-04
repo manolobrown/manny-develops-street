@@ -3,7 +3,8 @@ import { NewsletterForm } from "@/components/forms/NewsletterForm";
 import { Photo } from "@/components/photo/Photo";
 import { JsonLd } from "@/components/seo/JsonLd";
 import { SERIES } from "@/content/series";
-import { getAllPhotos, getSeriesPhotos, photoBySrc, photoHref, seriesCover, type Photo as PhotoData } from "@/lib/photos";
+import { photoBySrc, photoHref, seriesCover, type Photo as PhotoData } from "@/lib/photos";
+import { getAllPhotosLive } from "@/lib/photos-live";
 import { PERSON, SITE, SITE_NAME } from "@/lib/site";
 
 const LEAD = "/images/work/shadow-play/shadow-play-8.jpg";
@@ -39,11 +40,14 @@ function mustFind(src: string): PhotoData {
   return p;
 }
 
-export default function HomePage() {
+export const revalidate = 3600;
+
+export default async function HomePage() {
   const lead = mustFind(LEAD);
   const rows = SELECTED_ROWS.map((row) => row.map(mustFind));
   const selected = rows.flat();
-  const totalFrames = getAllPhotos().length;
+  const all = await getAllPhotosLive();
+  const totalFrames = all.length;
 
   return (
     <>
@@ -163,7 +167,7 @@ export default function HomePage() {
                   </span>
                   <span className="flex flex-col gap-1">
                     <span className="font-mono text-[10.5px] uppercase tracking-[0.08em] text-ink-3">
-                      N°{s.number} · {String(getSeriesPhotos(s.slug).length).padStart(2, "0")}
+                      N°{s.number} · {String(all.filter((p) => p.seriesSlug === s.slug).length).padStart(2, "0")}
                     </span>
                     <span className="text-[20px] font-medium leading-tight tracking-[-0.02em]">{s.title}</span>
                   </span>

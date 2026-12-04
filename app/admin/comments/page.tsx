@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { listForAdmin, type AdminComment } from "@/lib/comments";
-import { getAllPhotos, photoHref } from "@/lib/photos";
+import { photoHref } from "@/lib/photos";
+import { getAllPhotosLive } from "@/lib/photos-live";
 import { moderate, remove } from "./actions";
 
 export const metadata: Metadata = { title: "Comments", robots: { index: false, follow: false } };
@@ -15,7 +16,7 @@ const STATUS_STYLE: Record<AdminComment["status"], string> = {
 
 export default async function AdminCommentsPage() {
   const comments = await listForAdmin();
-  const photos = new Map(getAllPhotos().map((p) => [p.id, p]));
+  const photos = new Map((await getAllPhotosLive()).map((p) => [p.id, p]));
   const pending = comments.filter((c) => c.status === "pending").length;
 
   const button = "border border-current px-3 py-1.5 font-mono text-[11px] uppercase tracking-[0.08em] hover:opacity-70";

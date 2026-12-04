@@ -133,3 +133,26 @@ export async function listForAdmin(limit = 200): Promise<AdminComment[]> {
 }
 
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Approved comments for several frames at once (Lightroom's comment sync). */
+export async function approvedForPhotos(photoIds: string[]): Promise<Record<string, PublicComment[]>> {
+  const out: Record<string, PublicComment[]> = Object.fromEntries(photoIds.map((id) => [id, []]));
+  if (photoIds.length === 0) return out;
+  const rows = (await sql()`
+    select id, photo_id, name, body, source, created_at from comments
+    where photo_id = any(${photoIds}) and status = 'approved'
+    order by created_at asc
+  `) as Row[];
+  for (const r of rows) out[r.photo_id]?.push(toPublic(r));
+  return out;
+}
+
+/** A reply written in Lightroom's Comments panel: from the photographer, so approved straight away. */
+export async function createOwnerComment(photoId: string, name: string, body: string): Promise<string> {
+  const rows = (await sql()`
+    insert into comments (photo_id, name, body, status, source, approved_at)
+    values (${photoId}, ${name}, ${body}, 'approved', 'lightroom', now())
+    returning id
+  `) as { id: string }[];
+  return rows[0].id;
+}

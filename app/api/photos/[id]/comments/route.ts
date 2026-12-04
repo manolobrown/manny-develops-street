@@ -3,14 +3,13 @@ import { checkBotId } from "botid/server";
 import { z } from "zod";
 import { approvedComments, clientIp, createComment, hashIp, RATE_LIMIT, recentCountForIp, signModeration } from "@/lib/comments";
 import { resend, CONTACT_TO, CONTACT_FROM, escapeHtml } from "@/lib/email";
-import { getAllPhotos, photoHref } from "@/lib/photos";
-
-const findById = (id: string) => getAllPhotos().find((p) => p.id === id);
+import { photoHref } from "@/lib/photos";
+import { findPhotoByIdLive } from "@/lib/photos-live";
 
 /** Approved comments for one frame. Cached briefly at the CDN; approvals show within ~30s. */
 export async function GET(_request: Request, ctx: RouteContext<"/api/photos/[id]/comments">) {
   const { id } = await ctx.params;
-  if (!findById(id)) return NextResponse.json({ error: "not_found" }, { status: 404 });
+  if (!(await findPhotoByIdLive(id))) return NextResponse.json({ error: "not_found" }, { status: 404 });
   const comments = await approvedComments(id);
   return NextResponse.json(
     { comments },
@@ -28,7 +27,7 @@ const CommentSchema = z.object({
 
 export async function POST(request: Request, ctx: RouteContext<"/api/photos/[id]/comments">) {
   const { id } = await ctx.params;
-  const photo = findById(id);
+  const photo = await findPhotoByIdLive(id);
   if (!photo) return NextResponse.json({ error: "not_found" }, { status: 404 });
 
   const { isBot } = await checkBotId();

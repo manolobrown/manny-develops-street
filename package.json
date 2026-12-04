@@ -18,6 +18,7 @@
     "@neondatabase/serverless": "^1.2.2",
     "@next/third-parties": "^16.2.6",
     "@vercel/analytics": "^2.0.1",
+    "@vercel/blob": "^2.9.0",
     "botid": "^1.5.14",
     "gray-matter": "^4.0.3",
     "next": "16.2.6",
@@ -29,6 +30,7 @@
     "reading-time": "^1.5.0",
     "resend": "^6.12.3",
     "server-only": "^0.0.1",
+    "sharp": "^0.34.5",
     "zod": "^4.4.3"
   },
   "devDependencies": {
@@ -39,7 +41,6 @@
     "dotenv-cli": "^11.1.0",
     "eslint": "^9",
     "eslint-config-next": "16.2.6",
-    "sharp": "^0.35.5",
     "tailwindcss": "^4",
     "typescript": "^5"
   }
