@@ -1,10 +1,13 @@
 import { z } from "zod";
-import { approvedForPhotos, createOwnerComment } from "@/lib/comments";
+import { approvedForPhotos, createGalleryComment, createOwnerComment } from "@/lib/comments";
+import { galleryPhoto } from "@/lib/galleries/db";
+import { GALLERY_PHOTO_ID } from "@/lib/galleries/lr";
 import { jsonError, requireToken } from "@/lib/lr";
 import { findPhotoByIdLive } from "@/lib/photos-live";
 import { SITE_NAME } from "@/lib/site";
 
-const ID_RE = /^[a-z]+-\d+$/;
+/** Portfolio frame ids ("adk-10") or shared-gallery photo ids ("gp…"). */
+const ID_RE = new RegExp(`^(?:[a-z]+-\\d+|${GALLERY_PHOTO_ID.source.slice(1, -1)})$`);
 
 /** GET /api/lr/comments?ids=ad-14,ad-15 → approved comments per frame, for Lightroom's Comments panel. */
 export async function GET(request: Request) {
@@ -33,7 +36,13 @@ export async function POST(request: Request) {
   if (denied) return denied;
   const parsed = Body.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return jsonError("bad_request", 400, "Expected { photoId, body }.");
-  if (!(await findPhotoByIdLive(parsed.data.photoId))) return jsonError("not_found", 404, "That frame isn't on the site.");
-  const id = await createOwnerComment(parsed.data.photoId, SITE_NAME, parsed.data.body);
+  const { photoId, body } = parsed.data;
+  if (GALLERY_PHOTO_ID.test(photoId)) {
+    if (!(await galleryPhoto(photoId))) return jsonError("not_found", 404, "That photo isn't on the site.");
+    const c = await createGalleryComment({ photoId, visitorId: null, name: SITE_NAME, body, ipHash: null, source: "lightroom" });
+    return Response.json({ ok: true, id: c.id }, { status: 201 });
+  }
+  if (!(await findPhotoByIdLive(photoId))) return jsonError("not_found", 404, "That frame isn't on the site.");
+  const id = await createOwnerComment(photoId, SITE_NAME, body);
   return Response.json({ ok: true, id }, { status: 201 });
 }

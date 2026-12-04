@@ -140,9 +140,10 @@ export async function approvedForPhotos(photoIds: string[]): Promise<Record<stri
   const out: Record<string, PublicComment[]> = Object.fromEntries(photoIds.map((id) => [id, []]));
   if (photoIds.length === 0) return out;
   const rows = (await sql()`
-    select id, photo_id, name, body, source, created_at from comments
-    where photo_id = any(${photoIds}) and status = 'approved'
-    order by created_at asc
+    select c.id, c.photo_id, coalesce(v.name, c.name) as name, c.body, c.source, c.created_at
+    from comments c left join gallery_visitors v on v.id = c.visitor_id
+    where c.photo_id = any(${photoIds}) and c.status = 'approved'
+    order by c.created_at asc
   `) as Row[];
   for (const r of rows) out[r.photo_id]?.push(toPublic(r));
   return out;

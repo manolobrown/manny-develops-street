@@ -38,7 +38,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/lr/photos/[
   const info = await imageInfo(file);
   if (!info) return jsonError("bad_image", 400, "The upload isn't a readable JPEG.");
 
-  const blob = await storeImage(series.slug, id, file);
+  const blob = await storeImage(`work/${series.slug}`, id, file);
   const label = `${series.code}·${String(existing.frame_no).padStart(2, "0")}`;
   const rows = (await sql()`
     update photos set

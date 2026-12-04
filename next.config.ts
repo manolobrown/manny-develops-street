@@ -7,7 +7,10 @@ const nextConfig: NextConfig = {
   },
   images: {
     // Photos published from Lightroom live in the public Vercel Blob store.
-    remotePatterns: [{ protocol: "https", hostname: "*.public.blob.vercel-storage.com", pathname: "/work/**" }],
+    remotePatterns: [
+      { protocol: "https", hostname: "*.public.blob.vercel-storage.com", pathname: "/work/**" },
+      { protocol: "https", hostname: "*.public.blob.vercel-storage.com", pathname: "/galleries/**" },
+    ],
   },
   async redirects() {
     return [
