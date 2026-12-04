@@ -13,6 +13,8 @@ type Props = {
   title: string;
   description: string;
   photoId: string;
+  /** "copy": a single Copy link button, no social links or analytics (private galleries). */
+  variant?: "full" | "copy";
 };
 
 type Method = "native" | "copy" | "pinterest" | "x" | "facebook" | "email";
@@ -38,6 +40,7 @@ export function ShareMenu({
   title,
   description,
   photoId,
+  variant = "full",
 }: Props) {
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -108,6 +111,26 @@ export function ShareMenu({
       // Clipboard blocked: leave the menu open so another option can be used.
     }
   };
+
+  if (variant === "copy") {
+    return (
+      <button
+        type="button"
+        onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(url);
+            setCopied(true);
+            window.setTimeout(() => setCopied(false), 2000);
+          } catch {
+            // Clipboard blocked: nothing else to offer.
+          }
+        }}
+        className="inline-flex items-center gap-2 text-white hover:text-white/70"
+      >
+        <span aria-hidden>↗</span> <span aria-live="polite">{copied ? "Link copied" : "Copy link"}</span>
+      </button>
+    );
+  }
 
   const item =
     "block w-full px-3 py-2 text-left normal-case hover:bg-white/10 focus-visible:bg-white/10 outline-none";

@@ -12,6 +12,12 @@ const nextConfig: NextConfig = {
       { protocol: "https", hostname: "*.public.blob.vercel-storage.com", pathname: "/galleries/**" },
     ],
   },
+  async headers() {
+    return [
+      // Shared galleries are link-only: keep them out of search engines.
+      { source: "/g/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] },
+    ];
+  },
   async redirects() {
     return [
       // Retired practices.

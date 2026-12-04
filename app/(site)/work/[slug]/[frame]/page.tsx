@@ -64,7 +64,7 @@ export default async function FramePage(props: PageProps<"/work/[slug]/[frame]">
       <h1 className="sr-only">
         {series.title}, {photo.label}
       </h1>
-      <Viewer mode="page" seriesSlug={slug} seriesTitle={series.title} photos={photos} index={index} />
+      <Viewer mode="page" basePath={`/work/${slug}`} title={series.title} photos={photos} index={index} />
     </>
   );
 }

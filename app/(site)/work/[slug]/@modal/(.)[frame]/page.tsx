@@ -16,5 +16,5 @@ export default async function FrameModal(props: PageProps<"/work/[slug]/[frame]"
   const index = photos.findIndex((p) => p.id === frame);
   if (!series || index === -1) notFound();
 
-  return <Viewer mode="modal" seriesSlug={slug} seriesTitle={series.title} photos={photos} index={index} />;
+  return <Viewer mode="modal" basePath={`/work/${slug}`} title={series.title} photos={photos} index={index} />;
 }
