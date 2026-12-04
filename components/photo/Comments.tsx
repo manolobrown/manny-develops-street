@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 
-type PublicComment = { id: string; name: string; body: string; createdAt: string; source: "web" | "lightroom" };
+type PublicComment = { id: string; name: string; body: string; createdAt: string; source: "web" | "lightroom" | "gallery" };
 
 type Props = { photoId: string; label: string };
 
