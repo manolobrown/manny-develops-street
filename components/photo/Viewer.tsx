@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Photo } from "@/lib/photos";
 import { prefersReducedMotion, takeOrigin } from "@/lib/viewer-origin";
+import { ShareMenu } from "./ShareMenu";
 
 type ViewerPhoto = Pick<
   Photo,
@@ -449,15 +450,26 @@ export function Viewer({ seriesSlug, seriesTitle, photos, index: initialIndex, m
           {meta}
         </span>
         {photo.caption && <span className="normal-case tracking-normal text-white/80">{photo.caption}</span>}
-        {photo.printId && (
-          <Link
-            href={`/contact?type=print&id=${photo.printId}`}
-            className="inline-flex items-center gap-2 text-white hover:text-white/70"
-          >
-            <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-accent" />
-            Available as a print
-          </Link>
-        )}
+        <span className="ml-auto inline-flex items-baseline gap-6">
+          {/* Keyed by frame so stepping closes the menu and resets "Link copied". */}
+          <ShareMenu
+            key={photo.id}
+            href={`${seriesHref}/${photo.id}`}
+            imageSrc={photo.src}
+            title={`${photo.label} · ${seriesTitle}`}
+            description={photo.alt}
+            photoId={photo.id}
+          />
+          {photo.printId && (
+            <Link
+              href={`/contact?type=print&id=${photo.printId}`}
+              className="inline-flex items-center gap-2 text-white hover:text-white/70"
+            >
+              <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-accent" />
+              Available as a print
+            </Link>
+          )}
+        </span>
       </div>
 
       {/* Filmstrip */}
