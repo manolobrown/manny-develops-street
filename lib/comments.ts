@@ -123,10 +123,11 @@ export async function deleteComment(id: string): Promise<void> {
   await sql()`delete from comments where id = ${id}`;
 }
 
-/** Pending first, then newest. */
+/** Portfolio comments for /admin/comments: pending first, then newest. */
 export async function listForAdmin(limit = 200): Promise<AdminComment[]> {
   const rows = (await sql()`
     select id, photo_id, name, email, body, status, source, created_at from comments
+    where photo_id !~ '^gp[A-Za-z0-9]{14}$'  -- shared-gallery comments live in /admin/galleries
     order by (status = 'pending') desc, created_at desc
     limit ${limit}
   `) as Row[];

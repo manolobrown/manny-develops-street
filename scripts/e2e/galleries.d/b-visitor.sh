@@ -68,10 +68,7 @@ expect "old slug → 404 after new link" 404 "$(code -b "$J1" "$API/state")"
 expect "access cookie still valid on new link" 200 "$(code -b "$J1" "$BASE/api/g/$NS/state")"
 expect "favorites kept on new link" true "$(curl -s -b "$J1" "$BASE/api/g/$NS/state" | jq -r ".favorites.$BP.mine")"
 API="$BASE/api/g/$NS"
-
-# Rate limit: 5 comments per 10 minutes (one already posted)
-for i in 2 3 4 5; do curl -s -o /dev/null -b "$J1" -H 'Content-Type: application/json' -d "{\"body\":\"c$i\"}" "$API/photos/$BP/comments"; done
-expect "6th comment → 429" 429 "$(code -b "$J1" -H 'Content-Type: application/json' -d '{"body":"c6"}' "$API/photos/$BP/comments")"
+RL_API="$API"; RL_JAR="$J1"; RL_PHOTO="$BP"
 
 # Gallery without a password: open to anyone with the link
 G3=$(new_gallery '{"title":"E2E Open"}')
