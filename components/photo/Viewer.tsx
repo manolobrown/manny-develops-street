@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Photo } from "@/lib/photos";
 import { prefersReducedMotion, takeOrigin } from "@/lib/viewer-origin";
+import { Comments } from "./Comments";
 import { ShareMenu } from "./ShareMenu";
 
 type ViewerPhoto = Pick<
@@ -281,6 +282,9 @@ export function Viewer({ seriesSlug, seriesTitle, photos, index: initialIndex, m
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (closing.current) return;
+      // Typing in the comment form: leave arrow keys to the text field.
+      const t = e.target as HTMLElement | null;
+      if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && t?.closest("input, textarea, select, [contenteditable]")) return;
       if (e.key === "Escape") {
         e.preventDefault();
         close();
@@ -451,7 +455,8 @@ export function Viewer({ seriesSlug, seriesTitle, photos, index: initialIndex, m
         </span>
         {photo.caption && <span className="normal-case tracking-normal text-white/80">{photo.caption}</span>}
         <span className="ml-auto inline-flex items-baseline gap-6">
-          {/* Keyed by frame so stepping closes the menu and resets "Link copied". */}
+          {/* Keyed by frame so stepping resets them and loads the new frame's comments. */}
+          <Comments key={`c-${photo.id}`} photoId={photo.id} label={photo.label} />
           <ShareMenu
             key={photo.id}
             href={`${seriesHref}/${photo.id}`}
