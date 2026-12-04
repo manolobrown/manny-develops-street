@@ -51,7 +51,7 @@ What you see:
 
 ## Publish
 
-- Each collection under the service is **one series**. A default "After Dark" collection is created for you. To add another, right-click the service and choose **Create Published Collection…**, then pick the **Series**. A collection named like a series, such as "Steam City", selects that series for you.
+- To add a collection, right-click the service and choose **Create Published Collection…**. Set **Type** to *Portfolio series*, then pick the **Series**. A collection named like a series, such as "Steam City", selects that series for you. The default "After Dark" collection also needs its type set once.
 - Drag photos into a collection and click **Publish**. Each photo is added to the series after its existing frames, with the next frame number (for example `ADK·10`). Its page is `/work/after-dark/adk-10`.
 - Frame numbers are never reused. If `ADK·10` is removed, the next photo becomes `ADK·11`.
 
