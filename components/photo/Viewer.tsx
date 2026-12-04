@@ -3,20 +3,22 @@
 import Image, { getImageProps } from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { Photo } from "@/lib/photos";
 import { prefersReducedMotion, takeOrigin } from "@/lib/viewer-origin";
 import { Comments } from "./Comments";
 import { ShareMenu } from "./ShareMenu";
 
-type ViewerPhoto = Pick<
+export type ViewerPhoto = Pick<
   Photo,
   "id" | "label" | "src" | "width" | "height" | "blurDataURL" | "alt" | "caption" | "place" | "year" | "printId"
 >;
 
 type Props = {
-  seriesSlug: string;
-  seriesTitle: string;
+  /** Where frames live and where closing a "page" viewer goes, e.g. /work/after-dark or /g/<slug>. */
+  basePath: string;
+  /** Series or gallery title, for the top bar, aria label and document title. */
+  title: string;
   photos: ViewerPhoto[];
   /** The frame to open on. Stepping is handled locally from here. */
   index: number;
@@ -28,6 +30,14 @@ type Props = {
    * refresh or shared link still lands on the right frame.
    */
   mode: "modal" | "page";
+  /** "full": native share sheet + social links (portfolio). "copy": copy link only (private galleries). */
+  share?: "full" | "copy";
+  /** Comments endpoint and whether new comments wait for approval. Defaults to the portfolio's. */
+  comments?: { endpoint: (photoId: string) => string; moderated: boolean; onPosted?: () => void };
+  /** Extra controls next to Comments and Share, e.g. a favorite heart or download link. */
+  extraControls?: (photo: ViewerPhoto) => ReactNode;
+  /** Accessible name of the filmstrip. */
+  filmstripLabel?: string;
 };
 
 const VIEW_SIZES = "(min-width: 1024px) 80vw, 100vw";
@@ -62,7 +72,17 @@ function findTile(src: string, dialog: HTMLElement | null): HTMLImageElement | n
   return null;
 }
 
-export function Viewer({ seriesSlug, seriesTitle, photos, index: initialIndex, mode }: Props) {
+export function Viewer({
+  basePath,
+  title,
+  photos,
+  index: initialIndex,
+  mode,
+  share = "full",
+  comments,
+  extraControls,
+  filmstripLabel = "Frames in this series",
+}: Props) {
   const router = useRouter();
   const dialogRef = useRef<HTMLDivElement>(null);
   const backdropRef = useRef<HTMLDivElement>(null);
@@ -89,7 +109,6 @@ export function Viewer({ seriesSlug, seriesTitle, photos, index: initialIndex, m
   const nextIndex = (index + 1) % total;
   const prev = photos[prevIndex];
   const next = photos[nextIndex];
-  const seriesHref = `/work/${seriesSlug}`;
 
   /** Make slot k the visible one, with no animation left running. */
   const settle = useCallback((k: number) => {
@@ -139,7 +158,7 @@ export function Viewer({ seriesSlug, seriesTitle, photos, index: initialIndex, m
   const close = useCallback(async () => {
     if (closing.current) return;
     closing.current = true;
-    const navigate = () => (mode === "modal" ? router.back() : router.push(seriesHref));
+    const navigate = () => (mode === "modal" ? router.back() : router.push(basePath));
 
     if (prefersReducedMotion()) return navigate();
 
@@ -169,7 +188,7 @@ export function Viewer({ seriesSlug, seriesTitle, photos, index: initialIndex, m
       await Promise.all(fades.map((a) => a.finished));
     }
     navigate();
-  }, [finishFade, mode, router, seriesHref]);
+  }, [finishFade, mode, router, basePath]);
 
   // ── Step: crossfade in place and update the URL without navigating ───────
   const step = useCallback(
@@ -189,10 +208,10 @@ export function Viewer({ seriesSlug, seriesTitle, photos, index: initialIndex, m
         return n;
       });
       setIndex(i);
-      window.history.replaceState(null, "", `${seriesHref}/${p.id}`);
-      document.title = `${p.label} · ${seriesTitle} · Manuel Peña`;
+      window.history.replaceState(null, "", `${basePath}/${p.id}`);
+      document.title = `${p.label} · ${title} · Manuel Peña`;
     },
-    [finishFade, index, photos, seriesHref, seriesTitle],
+    [finishFade, index, photos, basePath, title],
   );
 
   // ── Open: zoom out of the clicked tile, or fade up ────────────────────────
@@ -283,8 +302,8 @@ export function Viewer({ seriesSlug, seriesTitle, photos, index: initialIndex, m
     const onKey = (e: KeyboardEvent) => {
       if (closing.current) return;
       // Typing in the comment form: leave arrow keys to the text field.
-      const t = e.target as HTMLElement | null;
-      if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && t?.closest("input, textarea, select, [contenteditable]")) return;
+      const t = e.target;
+      if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && t instanceof Element && t.closest("input, textarea, select, [contenteditable]")) return;
       if (e.key === "Escape") {
         e.preventDefault();
         close();
@@ -338,7 +357,7 @@ export function Viewer({ seriesSlug, seriesTitle, photos, index: initialIndex, m
       ref={dialogRef}
       role="dialog"
       aria-modal="true"
-      aria-label={`${seriesTitle}, frame ${index + 1} of ${total}`}
+      aria-label={`${title}, frame ${index + 1} of ${total}`}
       tabIndex={-1}
       className="fixed inset-0 z-[100] grid grid-rows-[auto_1fr_auto_auto] text-white outline-none"
       onTouchStart={(e) => {
@@ -368,8 +387,8 @@ export function Viewer({ seriesSlug, seriesTitle, photos, index: initialIndex, m
         <span aria-live="polite" className="tabular-nums">
           {pad(index + 1)} / {pad(total)}
         </span>
-        <Link href={seriesHref} className="hidden justify-self-end py-2 hover:text-white sm:inline">
-          {seriesTitle}
+        <Link href={basePath} className="hidden justify-self-end py-2 hover:text-white sm:inline">
+          {title}
         </Link>
       </div>
 
@@ -456,12 +475,21 @@ export function Viewer({ seriesSlug, seriesTitle, photos, index: initialIndex, m
         {photo.caption && <span className="normal-case tracking-normal text-white/80">{photo.caption}</span>}
         <span className="ml-auto inline-flex items-baseline gap-6">
           {/* Keyed by frame so stepping resets them and loads the new frame's comments. */}
-          <Comments key={`c-${photo.id}`} photoId={photo.id} label={photo.label} />
+          {extraControls?.(photo)}
+          <Comments
+            key={`c-${photo.id}`}
+            photoId={photo.id}
+            label={photo.label}
+            endpoint={comments?.endpoint(photo.id)}
+            moderated={comments?.moderated ?? true}
+            onPosted={comments?.onPosted}
+          />
           <ShareMenu
             key={photo.id}
-            href={`${seriesHref}/${photo.id}`}
+            variant={share}
+            href={`${basePath}/${photo.id}`}
             imageSrc={photo.src}
-            title={`${photo.label} · ${seriesTitle}`}
+            title={`${photo.label} · ${title}`}
             description={photo.alt}
             photoId={photo.id}
           />
@@ -478,7 +506,7 @@ export function Viewer({ seriesSlug, seriesTitle, photos, index: initialIndex, m
       </div>
 
       {/* Filmstrip */}
-      <nav data-chrome aria-label="Frames in this series" className="overflow-x-auto px-4 pb-4 pt-3 md:px-6">
+      <nav data-chrome aria-label={filmstripLabel} className="overflow-x-auto px-4 pb-4 pt-3 md:px-6">
         <ol className="m-0 flex list-none gap-1.5 p-0">
           {photos.map((p, i) => (
             <li key={p.id} className="shrink-0">

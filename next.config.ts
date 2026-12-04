@@ -7,7 +7,16 @@ const nextConfig: NextConfig = {
   },
   images: {
     // Photos published from Lightroom live in the public Vercel Blob store.
-    remotePatterns: [{ protocol: "https", hostname: "*.public.blob.vercel-storage.com", pathname: "/work/**" }],
+    remotePatterns: [
+      { protocol: "https", hostname: "*.public.blob.vercel-storage.com", pathname: "/work/**" },
+      { protocol: "https", hostname: "*.public.blob.vercel-storage.com", pathname: "/galleries/**" },
+    ],
+  },
+  async headers() {
+    return [
+      // Shared galleries are link-only: keep them out of search engines.
+      { source: "/g/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] },
+    ];
   },
   async redirects() {
     return [

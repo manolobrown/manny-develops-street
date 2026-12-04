@@ -11,7 +11,8 @@
     "smoke:forms:live": "node scripts/smoke-forms.mjs --live",
     "photos": "node scripts/build-photos.mjs",
     "prebuild": "node scripts/build-photos.mjs",
-    "db:migrate": "dotenv -e .env.local -- node scripts/migrate.mjs"
+    "db:migrate": "dotenv -e .env.local -- node scripts/migrate.mjs",
+    "test": "node --test \"lib/**/*.test.ts\""
   },
   "dependencies": {
     "@hookform/resolvers": "^5.2.2",

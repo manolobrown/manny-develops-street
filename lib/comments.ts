@@ -2,11 +2,12 @@ import "server-only";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { sql } from "@/lib/db";
 
+export type CommentSource = "web" | "lightroom" | "gallery";
 export type CommentStatus = "pending" | "approved" | "rejected";
 export type ModerationAction = "approve" | "reject";
 
 /** What visitors see. Email and IP hash never leave the server. */
-export type PublicComment = { id: string; name: string; body: string; createdAt: string; source: "web" | "lightroom" };
+export type PublicComment = { id: string; name: string; body: string; createdAt: string; source: CommentSource };
 
 export type AdminComment = PublicComment & {
   photoId: string;
@@ -53,7 +54,7 @@ type Row = {
   email: string | null;
   body: string;
   status: CommentStatus;
-  source: "web" | "lightroom";
+  source: CommentSource;
   created_at: string | Date;
 };
 
@@ -122,10 +123,11 @@ export async function deleteComment(id: string): Promise<void> {
   await sql()`delete from comments where id = ${id}`;
 }
 
-/** Pending first, then newest. */
+/** Portfolio comments for /admin/comments: pending first, then newest. */
 export async function listForAdmin(limit = 200): Promise<AdminComment[]> {
   const rows = (await sql()`
     select id, photo_id, name, email, body, status, source, created_at from comments
+    where photo_id !~ '^gp[A-Za-z0-9]{14}$'  -- shared-gallery comments live in /admin/galleries
     order by (status = 'pending') desc, created_at desc
     limit ${limit}
   `) as Row[];
@@ -139,9 +141,10 @@ export async function approvedForPhotos(photoIds: string[]): Promise<Record<stri
   const out: Record<string, PublicComment[]> = Object.fromEntries(photoIds.map((id) => [id, []]));
   if (photoIds.length === 0) return out;
   const rows = (await sql()`
-    select id, photo_id, name, body, source, created_at from comments
-    where photo_id = any(${photoIds}) and status = 'approved'
-    order by created_at asc
+    select c.id, c.photo_id, coalesce(v.name, c.name) as name, c.body, c.source, c.created_at
+    from comments c left join gallery_visitors v on v.id = c.visitor_id
+    where c.photo_id = any(${photoIds}) and c.status = 'approved'
+    order by c.created_at asc
   `) as Row[];
   for (const r of rows) out[r.photo_id]?.push(toPublic(r));
   return out;
@@ -155,4 +158,48 @@ export async function createOwnerComment(photoId: string, name: string, body: st
     returning id
   `) as { id: string }[];
   return rows[0].id;
+}
+
+// ── Shared galleries ────────────────────────────────────────────────────
+
+/** A visitor's comment in a shared gallery: approved straight away (only people with the link see it). */
+export async function createGalleryComment(input: {
+  photoId: string;
+  visitorId: string | null;
+  name: string;
+  body: string;
+  ipHash: string | null;
+  source?: "gallery" | "lightroom";
+}): Promise<PublicComment> {
+  const rows = (await sql()`
+    insert into comments (photo_id, visitor_id, name, body, status, source, ip_hash, approved_at)
+    values (${input.photoId}, ${input.visitorId}, ${input.name}, ${input.body}, 'approved',
+            ${input.source ?? "gallery"}, ${input.ipHash}, now())
+    returning id, name, body, source, created_at
+  `) as Row[];
+  return toPublic(rows[0]);
+}
+
+/**
+ * Comments on one gallery photo. A visitor's current name wins over the one
+ * stored with the comment, so adding a name later shows on earlier comments.
+ */
+export async function galleryComments(photoId: string): Promise<PublicComment[]> {
+  const rows = (await sql()`
+    select c.id, coalesce(v.name, c.name) as name, c.body, c.source, c.created_at
+    from comments c left join gallery_visitors v on v.id = c.visitor_id
+    where c.photo_id = ${photoId} and c.status = 'approved'
+    order by c.created_at asc
+    limit 500
+  `) as Row[];
+  return rows.map(toPublic);
+}
+
+/** Comments this visitor posted in the last 10 minutes (gallery rate limit). */
+export async function recentCountForVisitor(visitorId: string): Promise<number> {
+  const rows = (await sql()`
+    select count(*)::int as n from comments
+    where visitor_id = ${visitorId} and created_at > now() - interval '10 minutes'
+  `) as { n: number }[];
+  return rows[0]?.n ?? 0;
 }

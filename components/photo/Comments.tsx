@@ -2,9 +2,22 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 
-type PublicComment = { id: string; name: string; body: string; createdAt: string; source: "web" | "lightroom" };
+type PublicComment = { id: string; name: string; body: string; createdAt: string; source: "web" | "lightroom" | "gallery" };
 
-type Props = { photoId: string; label: string };
+type Props = {
+  photoId: string;
+  label: string;
+  /** Defaults to the portfolio's /api/photos/<id>/comments. */
+  endpoint?: string;
+  /**
+   * true (portfolio): name + optional email, held for approval.
+   * false (shared galleries): just the comment; it shows straight away under
+   * the visitor's gallery name.
+   */
+  moderated?: boolean;
+  /** Called after a comment is posted (galleries use it to ask for a name). */
+  onPosted?: () => void;
+};
 
 type Load = { state: "loading" } | { state: "ready"; comments: PublicComment[] } | { state: "error" };
 type Send = { state: "idle" } | { state: "sending" } | { state: "sent" } | { state: "error"; message: string };
@@ -16,7 +29,8 @@ const dateFmt = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric
  * comments for this frame and a form. New comments are held for approval.
  * Keyed by frame in the viewer, so stepping resets it and loads the new frame.
  */
-export function Comments({ photoId, label }: Props) {
+export function Comments({ photoId, label, endpoint, moderated = true, onPosted }: Props) {
+  const url = endpoint ?? `/api/photos/${encodeURIComponent(photoId)}/comments`;
   const [open, setOpen] = useState(false);
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [send, setSend] = useState<Send>({ state: "idle" });
@@ -27,14 +41,14 @@ export function Comments({ photoId, label }: Props) {
 
   useEffect(() => {
     const ctrl = new AbortController();
-    fetch(`/api/photos/${encodeURIComponent(photoId)}/comments`, { signal: ctrl.signal })
+    fetch(url, { signal: ctrl.signal })
       .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
       .then((d: { comments: PublicComment[] }) => setLoad({ state: "ready", comments: d.comments }))
       .catch(() => {
         if (!ctrl.signal.aborted) setLoad({ state: "error" });
       });
     return () => ctrl.abort();
-  }, [photoId]);
+  }, [url]);
 
   // Move focus into the panel when it opens.
   useEffect(() => {
@@ -55,14 +69,25 @@ export function Comments({ photoId, label }: Props) {
     setSend({ state: "sending" });
     setFieldErrors({});
     try {
-      const res = await fetch(`/api/photos/${encodeURIComponent(photoId)}/comments`, {
+      const res = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(data),
       });
       if (res.ok) {
         form.reset();
-        setSend({ state: "sent" });
+        if (!moderated) {
+          // Shown straight away: add it to the list and keep the form open.
+          const posted = (await res.json().catch(() => ({}))) as { comment?: PublicComment };
+          if (posted.comment) {
+            const c = posted.comment;
+            setLoad((l) => (l.state === "ready" ? { state: "ready", comments: [...l.comments, c] } : l));
+          }
+          setSend({ state: "idle" });
+        } else {
+          setSend({ state: "sent" });
+        }
+        onPosted?.();
         return;
       }
       const body = await res.json().catch(() => ({}));
@@ -169,18 +194,20 @@ export function Comments({ photoId, label }: Props) {
                   <textarea name="body" required minLength={2} maxLength={2000} rows={3} className={`${input} resize-y`} />
                   {err("body")}
                 </label>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <label className={labelCls}>
-                    Name
-                    <input name="name" required maxLength={60} autoComplete="name" className={input} />
-                    {err("name")}
-                  </label>
-                  <label className={labelCls}>
-                    Email <span className="normal-case tracking-normal text-white/40">(optional)</span>
-                    <input name="email" type="email" maxLength={320} autoComplete="email" className={input} />
-                    {err("email")}
-                  </label>
-                </div>
+                {moderated && (
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <label className={labelCls}>
+                      Name
+                      <input name="name" required maxLength={60} autoComplete="name" className={input} />
+                      {err("name")}
+                    </label>
+                    <label className={labelCls}>
+                      Email <span className="normal-case tracking-normal text-white/40">(optional)</span>
+                      <input name="email" type="email" maxLength={320} autoComplete="email" className={input} />
+                      {err("email")}
+                    </label>
+                  </div>
+                )}
                 {/* Honeypot: hidden from people and screen readers. */}
                 <div aria-hidden className="absolute -left-[9999px] h-px w-px overflow-hidden">
                   <label>
@@ -189,7 +216,9 @@ export function Comments({ photoId, label }: Props) {
                   </label>
                 </div>
                 <p className="text-xs text-white/45">
-                  Comments are approved before they appear. Your email is never shown.
+                  {moderated
+                    ? "Comments are approved before they appear. Your email is never shown."
+                    : "Your comment shows right away to everyone with this link."}
                 </p>
                 {send.state === "error" && (
                   <p role="alert" className="text-xs text-accent">

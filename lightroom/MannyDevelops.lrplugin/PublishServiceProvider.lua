@@ -164,7 +164,7 @@ function provider.sectionsForTopOfDialog(f, propertyTable)
   }
 end
 
--- ── Collections: one per series ─────────────────────────────────────────
+-- ── Collections: a portfolio series or a shared gallery ────────────────
 
 function provider.getCollectionBehaviorInfo(publishSettings)
   return {
@@ -175,24 +175,136 @@ function provider.getCollectionBehaviorInfo(publishSettings)
   }
 end
 
+local function settingsOf(publishedCollection)
+  local summary = publishedCollection and publishedCollection:getCollectionInfoSummary()
+  return summary and summary.collectionSettings or nil
+end
+
+--- 'series', 'gallery', or nil when no type has been chosen. Collections made
+--- before galleries existed have a series and no type: they are series.
+local function collectionKind(cs)
+  if not cs then return nil end
+  if cs.type == 'gallery' then return 'gallery' end
+  if cs.type == 'series' then return 'series' end
+  if (cs.type == nil or cs.type == '') and cs.series and cs.series ~= '' then return 'series' end
+  return nil
+end
+
+local function collectionSeries(publishedCollection)
+  local cs = settingsOf(publishedCollection)
+  return cs and cs.series and cs.series ~= '' and cs.series or nil
+end
+
+--- The series whose title matches the collection's name, or '' (choose one).
+local function seriesForName(items, name)
+  for _, item in ipairs(items) do
+    if name and item.title:lower() == name:lower() then return item.value end
+  end
+  return ''
+end
+
+local function safe(fn, fallback)
+  local ok, result = pcall(fn)
+  if ok then return result end
+  return fallback
+end
+
+--- What the site needs to create or update a gallery, from collection settings.
+local function galleryFields(cs, collectionName)
+  local title = cs.galleryTitle
+  if not title or title == '' then title = collectionName or 'Shared gallery' end
+  return {
+    title = title,
+    description = cs.galleryDescription or '',
+    allowDownloads = cs.allowDownloads == true,
+    showNames = cs.showNames == true,
+    password = cs.password or '',
+  }
+end
+
+local function small(f, text)
+  return f:static_text { title = text, font = '<system/small>', width_in_chars = 46, height_in_lines = 2 }
+end
+
 function provider.viewForCollectionSettings(f, publishSettings, info)
   local cs = assert(info.collectionSettings)
   local items = cachedSeries(publishSettings)
+  local pc = info.publishedCollection
 
-  -- New collection: pick the series whose title matches the collection's name.
-  if not cs.series or cs.series == '' then
-    cs.series = items[1] and items[1].value or ''
-    for _, item in ipairs(items) do
-      if info.name and item.title:lower() == info.name:lower() then cs.series = item.value end
+  -- Defaults. A new collection has no type: publishing is refused until one is chosen,
+  -- so client photos can't land in the portfolio by accident.
+  if collectionKind(cs) == 'series' and (cs.type == nil or cs.type == '') then cs.type = 'series' end
+  if cs.type == nil then cs.type = '' end
+  if cs.series == nil then cs.series = '' end
+  if cs.type == 'series' and cs.series == '' then cs.series = seriesForName(items, info.name) end
+  if not cs.galleryTitle or cs.galleryTitle == '' then cs.galleryTitle = info.name or '' end
+  if cs.galleryDescription == nil then cs.galleryDescription = '' end
+  if cs.allowDownloads == nil then cs.allowDownloads = false end
+  if cs.showNames == nil then cs.showNames = false end
+  if cs.password == nil then cs.password = '' end
+  -- The link: what we last saw, then the live one from the site ("New link" changes it
+  -- without a publish, so the URL Lightroom recorded can be out of date).
+  if not cs.galleryUrl or cs.galleryUrl == '' then
+    cs.galleryUrl = pc and safe(function() return pc:getRemoteUrl() end, nil) or ''
+  end
+  local galleryId = pc and safe(function() return pc:getRemoteId() end, nil)
+  if galleryId and collectionKind(cs) == 'gallery' then
+    LrTasks.startAsyncTask(function()
+      local ok, g = LrTasks.pcall(SiteAPI.getGallery, publishSettings, galleryId)
+      if ok and g and g.url then cs.galleryUrl = g.url end
+    end)
+  end
+
+  -- The type is locked once a photo has actually been uploaded (has a remote id).
+  -- Photos waiting in the collection to be published don't count.
+  local published = pc and safe(function()
+    for _, photo in ipairs(pc:getPublishedPhotos()) do
+      if photo:getRemoteId() then return true end
     end
+    return false
+  end, true) or false
+
+  if type(cs.addObserver) == 'function' then
+    cs:addObserver('type', function(props, key, value)
+      if value == 'series' and (props.series or '') == '' then props.series = seriesForName(items, info.name) end
+    end)
   end
 
-  local picker
+  local seriesPicker
   if #items > 0 then
-    picker = f:popup_menu { value = bind 'series', items = items, width_in_chars = 24 }
+    local choices = { { title = 'Choose a series…', value = '' } }
+    for _, item in ipairs(items) do choices[#choices + 1] = item end
+    seriesPicker = f:popup_menu { value = bind 'series', items = choices, width_in_chars = 24 }
   else
-    picker = f:edit_field { value = bind 'series', width_in_chars = 24, immediate = true }
+    seriesPicker = f:edit_field { value = bind 'series', width_in_chars = 24, immediate = true }
   end
+
+  local isType = function(kind)
+    return bind { key = 'type', transform = function(value) return value == kind end }
+  end
+
+  local newLinkButton = f:push_button {
+    title = 'New link',
+    enabled = bind { key = 'galleryUrl', transform = function(value) return value ~= nil and value ~= '' end },
+    action = function()
+      local galleryId = pc and safe(function() return pc:getRemoteId() end, nil)
+      if not galleryId then return end
+      LrTasks.startAsyncTask(function()
+        local answer = LrDialogs.confirm(
+          'Replace the gallery link?',
+          'The current link stops working. Favorites and comments are kept. Send the new link to the people who should keep access.',
+          'New link'
+        )
+        if answer ~= 'ok' then return end
+        local ok, result = LrTasks.pcall(SiteAPI.newGalleryLink, publishSettings, galleryId)
+        if ok then
+          cs.galleryUrl = result.url
+        else
+          LrDialogs.message('Could not replace the link', tostring(result), 'warning')
+        end
+      end)
+    end,
+  }
 
   return f:group_box {
     title = 'mannydevelops.com',
@@ -203,28 +315,116 @@ function provider.viewForCollectionSettings(f, publishSettings, info)
     f:column {
       spacing = f:control_spacing(),
       f:row {
-        f:static_text { title = 'Series:' },
-        picker,
+        f:static_text { title = 'Type:', width = share 'collectionLabel', alignment = 'right' },
+        f:popup_menu {
+          value = bind 'type',
+          enabled = not published,
+          width_in_chars = 24,
+          items = {
+            { title = 'Choose…', value = '' },
+            { title = 'Portfolio series', value = 'series' },
+            { title = 'Shared gallery (private link)', value = 'gallery' },
+          },
+        },
       },
       f:static_text {
-        title = #items > 0
-          and 'New frames are added after the series\' existing ones.'
-          or 'Enter the series slug (e.g. after-dark), or use Test connection in the service settings to load the list.',
+        visible = published,
+        title = 'Locked because photos are published. To change it, make a new collection.',
         font = '<system/small>',
-        width_in_chars = 44,
-        height_in_lines = 2,
+      },
+
+      -- Portfolio series
+      f:column {
+        visible = isType('series'),
+        spacing = f:control_spacing(),
+        f:row {
+          f:static_text { title = 'Series:', width = share 'collectionLabel', alignment = 'right' },
+          seriesPicker,
+        },
+        small(f, #items > 0 and 'New frames are added after the series\' existing ones.'
+          or 'Enter the series slug (e.g. after-dark), or use Test connection in the service settings to load the list.'),
+      },
+
+      -- Shared gallery
+      f:column {
+        visible = isType('gallery'),
+        spacing = f:control_spacing(),
+        f:row {
+          f:static_text { title = 'Title:', width = share 'collectionLabel', alignment = 'right' },
+          f:edit_field { value = bind 'galleryTitle', width_in_chars = 30, immediate = true },
+        },
+        f:row {
+          f:static_text { title = 'Description:', width = share 'collectionLabel', alignment = 'right' },
+          f:edit_field { value = bind 'galleryDescription', width_in_chars = 30, height_in_lines = 3 },
+        },
+        f:row {
+          f:spacer { width = share 'collectionLabel' },
+          f:checkbox { title = 'Allow free downloads', value = bind 'allowDownloads' },
+        },
+        f:row {
+          f:spacer { width = share 'collectionLabel' },
+          f:checkbox { title = 'Show visitors who favorited each photo', value = bind 'showNames' },
+        },
+        f:row {
+          f:static_text { title = 'Password:', width = share 'collectionLabel', alignment = 'right' },
+          f:password_field { value = bind 'password', width_in_chars = 20, immediate = true },
+        },
+        f:row {
+          f:spacer { width = share 'collectionLabel' },
+          small(f, 'Optional. Changing it asks everyone for the new one; leave empty for no password.'),
+        },
+        f:row {
+          f:static_text { title = 'Link:', width = share 'collectionLabel', alignment = 'right' },
+          f:static_text {
+            title = bind { key = 'galleryUrl', transform = function(value)
+              return (value and value ~= '') and value or 'Created when you first publish'
+            end },
+            selectable = true,
+            width_in_chars = 34,
+          },
+        },
+        f:row {
+          f:spacer { width = share 'collectionLabel' },
+          newLinkButton,
+        },
       },
     },
   }
 end
 
-local function collectionSeries(publishedCollection)
-  local summary = publishedCollection and publishedCollection:getCollectionInfoSummary()
-  local cs = summary and summary.collectionSettings
-  return cs and cs.series ~= '' and cs.series or nil
+--- Pushes gallery settings to the site as soon as they're saved (title,
+--- description, downloads, names, password), so no republish is needed.
+function provider.updateCollectionSettings(publishSettings, info)
+  local cs = info.collectionSettings
+  if collectionKind(cs) ~= 'gallery' then return end
+  local pc = info.publishedCollection
+  local galleryId = pc and safe(function() return pc:getRemoteId() end, nil)
+  if not galleryId then return end -- not on the site yet: created on first publish
+  local fields = galleryFields(cs, info.name)
+  local run = function()
+    local ok, err = LrTasks.pcall(SiteAPI.saveGallery, publishSettings, galleryId, fields)
+    if not ok then LrDialogs.message('Could not update the gallery on mannydevelops.com', tostring(err), 'warning') end
+  end
+  if LrTasks.canYield() then run() else LrTasks.startAsyncTask(run) end
 end
 
 function provider.goToPublishedCollection(publishSettings, info)
+  local cs = settingsOf(info.publishedCollection)
+  if collectionKind(cs) == 'gallery' then
+    local pc = info.publishedCollection
+    local url = (cs.galleryUrl ~= nil and cs.galleryUrl ~= '' and cs.galleryUrl)
+      or safe(function() return pc:getRemoteUrl() end, nil) or info.remoteUrl
+    local galleryId = safe(function() return pc:getRemoteId() end, nil)
+    LrTasks.startAsyncTask(function()
+      -- Ask the site for the current link, in case it was replaced since the last publish.
+      if galleryId then
+        local ok, g = LrTasks.pcall(SiteAPI.getGallery, publishSettings, galleryId)
+        if ok and g and g.url then url = g.url end
+      end
+      if url then LrHttp.openUrlInBrowser(url) end
+    end)
+    return
+  end
   local series = collectionSeries(info.publishedCollection)
   LrHttp.openUrlInBrowser(SiteAPI.baseUrl(publishSettings) .. (series and ('/work/' .. series) or '/work'))
 end
@@ -248,28 +448,65 @@ local function photoFields(photo, series)
     local v = nonEmpty(photo:getFormattedMetadata(key))
     if v then placeParts[#placeParts + 1] = v end
   end
-  local year
+  local year, capturedAt
   local t = photo:getRawMetadata('dateTimeOriginal') or photo:getRawMetadata('dateTime')
-  if t then year = LrDate.timeToUserFormat(t, '%Y') end
+  if t then
+    year = LrDate.timeToUserFormat(t, '%Y')
+    capturedAt = LrDate.timeToUserFormat(t, '%Y-%m-%dT%H:%M:%S')
+  end
   return {
     series = series,
     alt = title or caption or '',
     caption = caption or '',
     place = table.concat(placeParts, ', '),
     year = year or '',
+    capturedAt = capturedAt or '',
   }
+end
+
+--- Creates the gallery on the site, or updates it, from the collection settings.
+--- Recreates it if it was deleted on the site.
+local function syncGallery(settings, pc, cs)
+  local fields = galleryFields(cs, safe(function() return pc:getName() end, nil))
+  local galleryId = safe(function() return pc:getRemoteId() end, nil)
+  if galleryId then
+    local ok, result = LrTasks.pcall(SiteAPI.saveGallery, settings, galleryId, fields)
+    if ok then return result end
+    if not tostring(result):find("isn't on the site", 1, true) then error(result, 0) end
+  end
+  return SiteAPI.saveGallery(settings, nil, fields)
 end
 
 function provider.processRenderedPhotos(functionContext, exportContext)
   local settings = exportContext.propertyTable
   local session = exportContext.exportSession
-  local series = collectionSeries(exportContext.publishedCollection)
+  local pc = exportContext.publishedCollection
+  local cs = settingsOf(pc)
+  local kind = collectionKind(cs)
   local count = session:countRenditions()
 
   local progress = exportContext:configureProgress {
     title = count > 1 and string.format('Publishing %d photos to mannydevelops.com', count)
       or 'Publishing one photo to mannydevelops.com',
   }
+
+  -- Why every photo in this publish fails, if something is wrong with the collection.
+  local problem
+  local gallery
+  if not kind then
+    problem = 'Choose a type for this collection (Portfolio series or Shared gallery): right-click it and choose Edit Collection.'
+  elseif kind == 'series' and not collectionSeries(pc) then
+    problem = 'This collection has no series. Edit the collection and choose one.'
+  elseif kind == 'gallery' then
+    local ok, result = LrTasks.pcall(syncGallery, settings, pc, cs)
+    if ok then
+      gallery = result
+      session:recordRemoteCollectionId(gallery.id)
+      session:recordRemoteCollectionUrl(gallery.url)
+    else
+      problem = tostring(result)
+    end
+  end
 
   for i, rendition in exportContext:renditions { stopIfCanceled = true } do
     progress:setPortionComplete((i - 1) / count)
@@ -278,18 +515,24 @@ function provider.processRenderedPhotos(functionContext, exportContext)
       local rendered, pathOrMessage = rendition:waitForRender()
       if progress:isCanceled() then break end
 
-      if not series then
-        rendition:uploadFailed('This collection has no series. Edit the collection and choose one.')
+      if problem then
+        rendition:uploadFailed(problem)
       elseif not rendered then
         rendition:uploadFailed(pathOrMessage)
       else
-        local fields = photoFields(rendition.photo, series)
+        local fields = photoFields(rendition.photo, kind == 'series' and cs.series or nil)
         local remoteId = rendition.publishedPhotoId
+        local upload = function(id)
+          if kind == 'gallery' then
+            return LrTasks.pcall(SiteAPI.uploadGalleryPhoto, settings, gallery.id, id, pathOrMessage, fields)
+          end
+          return LrTasks.pcall(SiteAPI.uploadPhoto, settings, id, pathOrMessage, fields)
+        end
 
-        local ok, result = LrTasks.pcall(SiteAPI.uploadPhoto, settings, remoteId, pathOrMessage, fields)
-        -- The frame was deleted on the site: publish it again as a new frame.
+        local ok, result = upload(remoteId)
+        -- Deleted on the site in the meantime: publish it again as a new photo.
         if not ok and remoteId and tostring(result):find('on the site any more', 1, true) then
-          ok, result = LrTasks.pcall(SiteAPI.uploadPhoto, settings, nil, pathOrMessage, fields)
+          ok, result = upload(nil)
         end
 
         if ok then
@@ -310,7 +553,8 @@ end
 
 function provider.deletePhotosFromPublishedCollection(publishSettings, arrayOfPhotoIds, deletedCallback)
   for _, remoteId in ipairs(arrayOfPhotoIds) do
-    local ok, err = LrTasks.pcall(SiteAPI.deletePhoto, publishSettings, remoteId)
+    local remove = SiteAPI.isGalleryPhotoId(remoteId) and SiteAPI.deleteGalleryPhoto or SiteAPI.deletePhoto
+    local ok, err = LrTasks.pcall(remove, publishSettings, remoteId)
     if not ok then
       LrDialogs.message('Could not remove a photo from mannydevelops.com', tostring(err), 'warning')
       return
@@ -327,12 +571,22 @@ end
 --- Deleting the collection in Lightroom removes its frames from the site too.
 function provider.deletePublishedCollection(publishSettings, info)
   inTask(function()
+    local pc = info.publishedCollection
+    if collectionKind(settingsOf(pc) or info.collectionSettings) == 'gallery' then
+      local galleryId = safe(function() return pc:getRemoteId() end, nil)
+      if galleryId then
+        local ok, err = LrTasks.pcall(SiteAPI.deleteGallery, publishSettings, galleryId)
+        if not ok then LrDialogs.message('Could not delete the gallery on mannydevelops.com', tostring(err), 'warning') end
+      end
+      return
+    end
     local photos = info.publishedCollection:getPublishedPhotos()
     local failed = 0
     for _, published in ipairs(photos) do
       local remoteId = published:getRemoteId()
       if remoteId then
-        local ok = LrTasks.pcall(SiteAPI.deletePhoto, publishSettings, remoteId)
+        local remove = SiteAPI.isGalleryPhotoId(remoteId) and SiteAPI.deleteGalleryPhoto or SiteAPI.deletePhoto
+        local ok = LrTasks.pcall(remove, publishSettings, remoteId)
         if not ok then failed = failed + 1 end
       end
     end
@@ -380,6 +634,26 @@ function provider.getCommentsFromPublishedCollection(publishSettings, arrayOfPho
         }
       end
       commentCallback { publishedPhoto = info, comments = comments }
+    end
+  end
+end
+
+--- Favorite counts on shared-gallery photos, shown as likes in the Comments panel.
+function provider.getRatingsFromPublishedCollection(publishSettings, arrayOfPhotoInfo, ratingCallback)
+  local infos, ids = {}, {}
+  for _, info in ipairs(arrayOfPhotoInfo) do
+    if SiteAPI.isGalleryPhotoId(info.remoteId) then
+      infos[#infos + 1] = info
+      ids[#ids + 1] = info.remoteId
+    end
+  end
+  for start = 1, #ids, 50 do
+    local batch = {}
+    for i = start, math.min(start + 49, #ids) do batch[#batch + 1] = ids[i] end
+    local ok, counts = LrTasks.pcall(SiteAPI.getFavoriteCounts, publishSettings, batch)
+    if not ok then return end
+    for i = start, math.min(start + 49, #ids) do
+      ratingCallback { publishedPhoto = infos[i], ratingType = 'like', rating = counts[ids[i]] or 0 }
     end
   end
 end

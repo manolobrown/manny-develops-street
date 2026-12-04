@@ -49,12 +49,12 @@ const Fields = z.object({
 
 export type UploadInput = { file: Buffer; fields: z.infer<typeof Fields> };
 
-/** Reads and checks a multipart upload from the plugin. Returns a Response on failure. */
-export async function readUpload(request: Request): Promise<UploadInput | Response> {
+const TOO_LARGE = "The exported JPEG is over 4.4 MB. Lower the quality or size in the plugin settings.";
+
+/** Reads a multipart upload from the plugin and checks its size. Returns the file and the form, or a Response. */
+export async function readImageUpload(request: Request): Promise<{ file: Buffer; form: FormData } | Response> {
   const length = Number(request.headers.get("content-length") ?? 0);
-  if (length > MAX_UPLOAD_BYTES) {
-    return jsonError("too_large", 413, "The exported JPEG is over 4.4 MB. Lower the quality or size in the plugin settings.");
-  }
+  if (length > MAX_UPLOAD_BYTES) return jsonError("too_large", 413, TOO_LARGE);
   let form: FormData;
   try {
     form = await request.formData();
@@ -63,13 +63,22 @@ export async function readUpload(request: Request): Promise<UploadInput | Respon
   }
   const file = form.get("photo");
   if (!(file instanceof File) || file.size === 0) return jsonError("bad_request", 400, "Missing the photo file.");
-  if (file.size > MAX_UPLOAD_BYTES) {
-    return jsonError("too_large", 413, "The exported JPEG is over 4.4 MB. Lower the quality or size in the plugin settings.");
-  }
-  const parsed = Fields.safeParse(Object.fromEntries([...form.entries()].filter(([, v]) => typeof v === "string")));
+  if (file.size > MAX_UPLOAD_BYTES) return jsonError("too_large", 413, TOO_LARGE);
+  return { file: Buffer.from(await file.arrayBuffer()), form };
+}
+
+/** The string fields of a multipart form. */
+export const formFields = (form: FormData) =>
+  Object.fromEntries([...form.entries()].filter(([, v]) => typeof v === "string")) as Record<string, string>;
+
+/** A portfolio upload: image plus series metadata. */
+export async function readUpload(request: Request): Promise<UploadInput | Response> {
+  const upload = await readImageUpload(request);
+  if (upload instanceof Response) return upload;
+  const parsed = Fields.safeParse(formFields(upload.form));
   if (!parsed.success) return jsonError("bad_request", 400, parsed.error.issues.map((i) => `${i.path}: ${i.message}`).join("; "));
   if (!findSeries(parsed.data.series)) return jsonError("unknown_series", 400, `There is no series "${parsed.data.series}".`);
-  return { file: Buffer.from(await file.arrayBuffer()), fields: parsed.data };
+  return { file: upload.file, fields: parsed.data };
 }
 
 /** Size and blur placeholder, the same way scripts/build-photos.mjs does it for repo photos. */
@@ -91,8 +100,9 @@ export async function imageInfo(file: Buffer) {
   };
 }
 
-export async function storeImage(slug: string, id: string, file: Buffer) {
-  return put(`work/${slug}/${id}.jpg`, file, {
+/** Stores a JPEG at `<prefix>/<id>-<random>.jpg`, e.g. prefix "work/after-dark" or "galleries/<galleryId>". */
+export async function storeImage(prefix: string, id: string, file: Buffer) {
+  return put(`${prefix}/${id}.jpg`, file, {
     access: "public",
     // A new URL on every republish, so CDN and browser caches never serve the old edit.
     addRandomSuffix: true,

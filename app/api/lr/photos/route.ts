@@ -34,7 +34,7 @@ export async function POST(request: Request) {
     const frameNo = await nextFrameNumber(series.slug);
     const id = frameId(series.slug, frameNo);
     const label = `${series.code}·${String(frameNo).padStart(2, "0")}`;
-    const blob = await storeImage(series.slug, id, file);
+    const blob = await storeImage(`work/${series.slug}`, id, file);
     try {
       const rows = (await sql()`
         insert into photos (id, series_slug, frame_no, src, pathname, width, height, blur_data_url, alt, caption, place, year)

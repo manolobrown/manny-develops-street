@@ -1,6 +1,7 @@
 "use client";
 
 import { GoogleAnalytics } from "@next/third-parties/google";
+import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { GA_ID, resetConsent, setConsent, useConsent, type Consent } from "@/lib/consent";
 
@@ -11,9 +12,11 @@ import { GA_ID, resetConsent, setConsent, useConsent, type Consent } from "@/lib
  */
 export function ConsentedAnalytics() {
   const consent = useConsent();
+  const pathname = usePathname();
   // The choice being animated out; it is saved when the exit animation ends.
   const [leaving, setLeaving] = useState<Consent>(null);
-  if (!GA_ID || consent === "unknown") return null;
+  // No Google Analytics or cookie banner on private shared galleries (their URLs are secret).
+  if (!GA_ID || consent === "unknown" || pathname?.startsWith("/g/")) return null;
 
   if (consent === "granted") return <GoogleAnalytics gaId={GA_ID} />;
   if (consent === "denied") return null;
