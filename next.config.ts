@@ -5,6 +5,10 @@ const nextConfig: NextConfig = {
   turbopack: {
     root: path.resolve(__dirname),
   },
+  images: {
+    // Photos published from Lightroom live in the public Vercel Blob store.
+    remotePatterns: [{ protocol: "https", hostname: "*.public.blob.vercel-storage.com", pathname: "/work/**" }],
+  },
   async redirects() {
     return [
       // Retired practices.

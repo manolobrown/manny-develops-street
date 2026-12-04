@@ -5,8 +5,11 @@ import { Photo } from "@/components/photo/Photo";
 import { SeriesViews } from "@/components/photo/SeriesViews";
 import { JsonLd } from "@/components/seo/JsonLd";
 import { SERIES, findSeries } from "@/content/series";
-import { getSeriesPhotos, photoHref, seriesCover } from "@/lib/photos";
+import { photoHref, seriesCover } from "@/lib/photos";
+import { absoluteSrc, getSeriesPhotosLive } from "@/lib/photos-live";
 import { PERSON, SITE } from "@/lib/site";
+
+export const revalidate = 3600;
 
 export function generateStaticParams() {
   return SERIES.map((s) => ({ slug: s.slug }));
@@ -34,7 +37,7 @@ export default async function SeriesPage(props: PageProps<"/work/[slug]">) {
   const series = findSeries(slug);
   if (!series) notFound();
 
-  const photos = getSeriesPhotos(slug);
+  const photos = await getSeriesPhotosLive(slug);
   const i = SERIES.indexOf(series);
   const nextSeries = SERIES[(i + 1) % SERIES.length];
   const nextCover = seriesCover(nextSeries);
@@ -58,7 +61,7 @@ export default async function SeriesPage(props: PageProps<"/work/[slug]">) {
           creator: PERSON,
           image: photos.map((p) => ({
             "@type": "ImageObject",
-            contentUrl: `${SITE}${p.src}`,
+            contentUrl: absoluteSrc(p.src, SITE),
             url: `${SITE}${photoHref(p)}`,
             name: p.label,
             description: p.alt,

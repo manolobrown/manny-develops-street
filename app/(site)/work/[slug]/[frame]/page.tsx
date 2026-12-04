@@ -2,18 +2,23 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Viewer } from "@/components/photo/Viewer";
 import { JsonLd } from "@/components/seo/JsonLd";
-import { SERIES, findSeries } from "@/content/series";
-import { findPhoto, getSeriesPhotos, photoHref } from "@/lib/photos";
+import { findSeries } from "@/content/series";
+import { photoHref } from "@/lib/photos";
+import { absoluteSrc, findPhotoLive, getAllPhotosLive, getSeriesPhotosLive } from "@/lib/photos-live";
 import { SITE, PERSON } from "@/lib/site";
 
-export function generateStaticParams() {
-  return SERIES.flatMap((s) => getSeriesPhotos(s.slug).map((p) => ({ slug: s.slug, frame: p.id })));
+// Frames published from Lightroom after a build render on first request,
+// and uploads revalidate these pages; the hour is a safety net.
+export const revalidate = 3600;
+
+export async function generateStaticParams() {
+  return (await getAllPhotosLive()).map((p) => ({ slug: p.seriesSlug, frame: p.id }));
 }
 
 export async function generateMetadata(props: PageProps<"/work/[slug]/[frame]">): Promise<Metadata> {
   const { slug, frame } = await props.params;
   const series = findSeries(slug);
-  const photo = findPhoto(slug, frame);
+  const photo = await findPhotoLive(slug, frame);
   if (!series || !photo) return { title: "Frame not found" };
   const title = `${photo.label} · ${series.title}`;
   return {
@@ -37,7 +42,7 @@ export async function generateMetadata(props: PageProps<"/work/[slug]/[frame]">)
 export default async function FramePage(props: PageProps<"/work/[slug]/[frame]">) {
   const { slug, frame } = await props.params;
   const series = findSeries(slug);
-  const photos = getSeriesPhotos(slug);
+  const photos = await getSeriesPhotosLive(slug);
   const index = photos.findIndex((p) => p.id === frame);
   if (!series || index === -1) notFound();
   const photo = photos[index];
@@ -50,7 +55,7 @@ export default async function FramePage(props: PageProps<"/work/[slug]/[frame]">
           "@type": "Photograph",
           name: `${photo.label} · ${series.title}`,
           description: photo.alt,
-          image: `${SITE}${photo.src}`,
+          image: absoluteSrc(photo.src, SITE),
           url: `${SITE}${photoHref(photo)}`,
           creator: PERSON,
           isPartOf: { "@type": "CreativeWorkSeries", name: series.title, url: `${SITE}/work/${slug}` },

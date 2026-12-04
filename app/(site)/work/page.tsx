@@ -4,7 +4,8 @@ import { Photo } from "@/components/photo/Photo";
 import { PressList } from "@/components/ui/PressList";
 import { SERIES } from "@/content/series";
 import { PRESS, PRESS_VERIFIED } from "@/content/press";
-import { getAllPhotos, getSeriesPhotos, seriesCover } from "@/lib/photos";
+import { seriesCover } from "@/lib/photos";
+import { getAllPhotosLive } from "@/lib/photos-live";
 
 export const metadata: Metadata = {
   title: "Work",
@@ -12,8 +13,11 @@ export const metadata: Metadata = {
   alternates: { canonical: "/work" },
 };
 
-export default function WorkPage() {
-  const totalFrames = getAllPhotos().length;
+export const revalidate = 3600;
+
+export default async function WorkPage() {
+  const all = await getAllPhotosLive();
+  const totalFrames = all.length;
 
   return (
     <>
@@ -34,7 +38,7 @@ export default function WorkPage() {
       <ol className="m-0 list-none px-pad pb-pad-y">
         {SERIES.map((s) => {
           const cover = seriesCover(s);
-          const count = getSeriesPhotos(s.slug).length;
+          const count = all.filter((p) => p.seriesSlug === s.slug).length;
           return (
             <li key={s.slug} className="border-t border-line-hair last:border-b">
               <Link
