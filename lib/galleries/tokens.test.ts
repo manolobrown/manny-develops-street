@@ -73,3 +73,11 @@ test("download names are slugged title plus two-digit position", () => {
   assert.equal(downloadName("Ñoño & Co.", 12), "nono-co-12.jpg");
   assert.equal(downloadName("!!!", 1), "photo-01.jpg");
 });
+
+test("async password check matches the sync one", async () => {
+  const { verifyPasswordAsync } = await import("./tokens.ts");
+  const stored = hashPassword("pw");
+  assert.equal(await verifyPasswordAsync("pw", stored), true);
+  assert.equal(await verifyPasswordAsync("nope", stored), false);
+  assert.equal(await verifyPasswordAsync("pw", "garbage"), false);
+});

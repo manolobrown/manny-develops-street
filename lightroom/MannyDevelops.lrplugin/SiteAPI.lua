@@ -139,6 +139,11 @@ function SiteAPI.saveGallery(settings, id, fields)
   return send(settings, 'POST', '/api/lr/galleries', galleryPayload(fields), 'Creating the gallery')
 end
 
+--- The gallery as the site has it now (its current link included).
+function SiteAPI.getGallery(settings, id)
+  return get(settings, '/api/lr/galleries/' .. id, 'Loading the gallery')
+end
+
 function SiteAPI.newGalleryLink(settings, id)
   return send(settings, 'POST', '/api/lr/galleries/' .. id .. '/new-link', nil, 'Replacing the gallery link')
 end

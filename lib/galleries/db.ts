@@ -258,7 +258,7 @@ export async function deleteGalleryPhoto(photoId: string): Promise<string | null
 // ── Visitors & favorites ────────────────────────────────────────────────
 
 /** Returns the visitor's id, creating the visitor if this browser has none for the gallery yet. */
-export async function ensureVisitor(galleryId: string, visitorId: string | null): Promise<string> {
+export async function ensureVisitor(galleryId: string, visitorId: string | null, ipHash: string | null = null): Promise<string> {
   if (visitorId) {
     const rows = (await sql()`
       update gallery_visitors set last_seen_at = now()
@@ -267,7 +267,7 @@ export async function ensureVisitor(galleryId: string, visitorId: string | null)
     if (rows[0]) return rows[0].id;
   }
   const id = randomToken(20);
-  await sql()`insert into gallery_visitors (id, gallery_id) values (${id}, ${galleryId})`;
+  await sql()`insert into gallery_visitors (id, gallery_id, ip_hash) values (${id}, ${galleryId}, ${ipHash})`;
   return id;
 }
 
@@ -281,9 +281,12 @@ export async function setVisitorName(visitorId: string, name: string | null): Pr
   await sql()`update gallery_visitors set name = ${name}, last_seen_at = now() where id = ${visitorId}`;
 }
 
-export async function toggleFavorite(photoId: string, visitorId: string, on: boolean): Promise<void> {
+export async function toggleFavorite(photoId: string, visitorId: string, on: boolean, ipHash: string | null = null): Promise<void> {
   if (on) {
-    await sql()`insert into gallery_favorites (photo_id, visitor_id) values (${photoId}, ${visitorId}) on conflict do nothing`;
+    await sql()`
+      insert into gallery_favorites (photo_id, visitor_id, ip_hash) values (${photoId}, ${visitorId}, ${ipHash})
+      on conflict do nothing
+    `;
   } else {
     await sql()`delete from gallery_favorites where photo_id = ${photoId} and visitor_id = ${visitorId}`;
   }
@@ -293,6 +296,37 @@ export async function recentFavoriteCount(visitorId: string): Promise<number> {
   const rows = (await sql()`
     select count(*)::int as n from gallery_favorites
     where visitor_id = ${visitorId} and created_at > now() - interval '10 minutes'
+  `) as { n: number }[];
+  return rows[0]?.n ?? 0;
+}
+
+/** Visitors created from this IP in the last 10 minutes (any gallery). */
+export async function recentVisitorsFromIp(ipHash: string): Promise<number> {
+  const rows = (await sql()`
+    select count(*)::int as n from gallery_visitors
+    where ip_hash = ${ipHash} and created_at > now() - interval '10 minutes'
+  `) as { n: number }[];
+  return rows[0]?.n ?? 0;
+}
+
+/** Favorites added from this IP in the last 10 minutes (any gallery). */
+export async function recentFavoritesFromIp(ipHash: string): Promise<number> {
+  const rows = (await sql()`
+    select count(*)::int as n from gallery_favorites
+    where ip_hash = ${ipHash} and created_at > now() - interval '10 minutes'
+  `) as { n: number }[];
+  return rows[0]?.n ?? 0;
+}
+
+export async function recordUnlockFailure(galleryId: string, ipHash: string): Promise<void> {
+  await sql()`insert into gallery_unlock_failures (gallery_id, ip_hash) values (${galleryId}, ${ipHash})`;
+}
+
+/** Wrong passwords for this gallery from this IP in the last 10 minutes. */
+export async function recentUnlockFailures(galleryId: string, ipHash: string): Promise<number> {
+  const rows = (await sql()`
+    select count(*)::int as n from gallery_unlock_failures
+    where gallery_id = ${galleryId} and ip_hash = ${ipHash} and created_at > now() - interval '10 minutes'
   `) as { n: number }[];
   return rows[0]?.n ?? 0;
 }

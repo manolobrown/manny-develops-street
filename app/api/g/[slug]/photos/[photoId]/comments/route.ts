@@ -2,18 +2,16 @@ import { checkBotId } from "botid/server";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import {
-  clientIp,
   createGalleryComment,
   galleryComments,
-  hashIp,
   RATE_LIMIT,
   recentCountForIp,
   recentCountForVisitor,
 } from "@/lib/comments";
 import { CONTACT_FROM, CONTACT_TO, escapeHtml, resend } from "@/lib/email";
-import { rememberVisitor } from "@/lib/galleries/access";
-import { ensureVisitor, visitorName } from "@/lib/galleries/db";
+import { visitorName } from "@/lib/galleries/db";
 import { requireGalleryPhoto } from "@/lib/galleries/photo-route";
+import { visitorFor } from "@/lib/galleries/visitor";
 
 type Ctx = RouteContext<"/api/g/[slug]/photos/[photoId]/comments">;
 
@@ -45,9 +43,9 @@ export async function POST(request: Request, ctx: Ctx) {
   }
   if (parsed.data.website) return NextResponse.json({ ok: true }, { status: 201 });
 
-  const visitorId = await ensureVisitor(g.gallery.id, g.visitorId);
-  if (visitorId !== g.visitorId) await rememberVisitor(g.gallery.id, visitorId);
-  const ipHash = hashIp(clientIp(request));
+  const v = await visitorFor(g, request);
+  if (v instanceof NextResponse) return v;
+  const { visitorId, ipHash } = v;
   const [byVisitor, byIp] = await Promise.all([recentCountForVisitor(visitorId), recentCountForIp(ipHash)]);
   if (byVisitor >= RATE_LIMIT || byIp >= RATE_LIMIT) {
     return NextResponse.json({ error: "rate_limited" }, { status: 429, headers: { "Retry-After": "600" } });

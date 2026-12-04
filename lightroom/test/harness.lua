@@ -48,7 +48,7 @@ local stubs = {
       end
       return curl(headerArgs(headers) .. ' ' .. table.concat(parts, ' ') .. ' ' .. shquote(url))
     end,
-    openUrlInBrowser = function(url) log[#log + 1] = 'open ' .. url end,
+    openUrlInBrowser = function(url) log[#log + 1] = 'open ' .. url; _G.__lastOpened = url end,
   },
   LrPasswords = (function()
     local store = {}
@@ -121,7 +121,7 @@ function fakeCollection(cs, name)
   pc.getName = function(self) return self.name end
   pc.getPublishedPhotos = function(self)
     local out = {}
-    for _, id in ipairs(self.photos) do out[#out + 1] = { getRemoteId = function() return id end } end
+    for _, id in ipairs(self.photos) do out[#out + 1] = { getRemoteId = function() return id or nil end } end
     return out
   end
   return pc

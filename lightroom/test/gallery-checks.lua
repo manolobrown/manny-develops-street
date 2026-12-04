@@ -31,6 +31,13 @@ return function(provider, settings, publish, fakeCollection, check, f, curl, shq
   if named._observers then for _, fn in ipairs(named._observers) do fn(named, 'type', 'series') end end
   check(named.series == 'steam-city', 'choosing series picks the one named like the collection: ' .. tostring(named.series))
 
+  -- Photos added to a collection but never published don't lock its type.
+  local pending = fakeCollection({}, 'Pending family')
+  pending.photos = { false, false }  -- in the collection, not uploaded yet (no remote id)
+  local pendingView = provider.viewForCollectionSettings(f, settings, { collectionSettings = pending.cs, publishedCollection = pending, name = 'Pending family' })
+  local pendingMenu = find(pendingView, function(v) return v._kind == 'popup_menu' and v.value == 'type' end)
+  check(pendingMenu and pendingMenu.enabled == true, 'type stays editable while no photo has been uploaded')
+
   -- Gallery collection: publish creates the gallery and records it on the collection.
   local cs = { type = 'gallery', galleryTitle = 'Harness Family', galleryDescription = 'From the harness',
     allowDownloads = true, showNames = false, password = 'pw1' }
@@ -94,6 +101,11 @@ return function(provider, settings, publish, fakeCollection, check, f, curl, shq
   check(cs.galleryUrl and cs.galleryUrl ~= oldUrl and cs.galleryUrl:find('/g/') ~= nil, 'New link replaces the gallery URL')
   _, h = curl(shquote(baseUrl .. '/api/g/' .. slug .. '/state'))
   check(h.status == 404, 'old link stops working')
+  local newUrl = cs.galleryUrl
+  provider.viewForCollectionSettings(f, settings, { collectionSettings = cs, publishedCollection = pc, name = 'Harness Family' })
+  check(cs.galleryUrl == newUrl, 'reopening the settings still shows the new link, not the recorded old one')
+  provider.goToPublishedCollection(settings, { publishedCollection = pc })
+  check(_G.__lastOpened == newUrl, 'Go to Published Collection opens the new link: ' .. tostring(_G.__lastOpened))
 
   -- Removing a photo, then deleting the collection.
   local removed = {}

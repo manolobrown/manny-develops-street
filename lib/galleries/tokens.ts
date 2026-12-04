@@ -3,7 +3,7 @@
  * and signed cookie values. No Next.js or database imports, so this file
  * runs under `node --test` directly (lib/galleries/tokens.test.ts).
  */
-import { createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import { createHmac, randomBytes, scrypt, scryptSync, timingSafeEqual } from "node:crypto";
 
 const BASE62 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 
@@ -41,6 +41,18 @@ export function verifyPassword(password: string, stored: string): boolean {
   const expected = Buffer.from(hashB64, "base64");
   const actual = scryptSync(password, Buffer.from(saltB64, "base64"), expected.length, SCRYPT);
   return timingSafeEqual(actual, expected);
+}
+
+/** Same check without blocking the event loop (scrypt is deliberately slow). */
+export function verifyPasswordAsync(password: string, stored: string): Promise<boolean> {
+  const [scheme, saltB64, hashB64] = stored.split("$");
+  if (scheme !== "scrypt" || !saltB64 || !hashB64) return Promise.resolve(false);
+  const expected = Buffer.from(hashB64, "base64");
+  return new Promise((resolve) => {
+    scrypt(password, Buffer.from(saltB64, "base64"), expected.length, SCRYPT, (err, actual) => {
+      resolve(!err && timingSafeEqual(actual, expected));
+    });
+  });
 }
 
 // ── Signed values ───────────────────────────────────────────────────────

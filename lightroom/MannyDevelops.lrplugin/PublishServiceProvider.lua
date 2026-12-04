@@ -242,11 +242,27 @@ function provider.viewForCollectionSettings(f, publishSettings, info)
   if cs.allowDownloads == nil then cs.allowDownloads = false end
   if cs.showNames == nil then cs.showNames = false end
   if cs.password == nil then cs.password = '' end
-  cs.galleryUrl = pc and safe(function() return pc:getRemoteUrl() end, nil) or cs.galleryUrl or ''
-  cs.galleryUrl = cs.galleryUrl or ''
+  -- The link: what we last saw, then the live one from the site ("New link" changes it
+  -- without a publish, so the URL Lightroom recorded can be out of date).
+  if not cs.galleryUrl or cs.galleryUrl == '' then
+    cs.galleryUrl = pc and safe(function() return pc:getRemoteUrl() end, nil) or ''
+  end
+  local galleryId = pc and safe(function() return pc:getRemoteId() end, nil)
+  if galleryId and collectionKind(cs) == 'gallery' then
+    LrTasks.startAsyncTask(function()
+      local ok, g = LrTasks.pcall(SiteAPI.getGallery, publishSettings, galleryId)
+      if ok and g and g.url then cs.galleryUrl = g.url end
+    end)
+  end
 
-  -- The type is locked once anything is published.
-  local published = pc and safe(function() return #pc:getPublishedPhotos() > 0 end, true) or false
+  -- The type is locked once a photo has actually been uploaded (has a remote id).
+  -- Photos waiting in the collection to be published don't count.
+  local published = pc and safe(function()
+    for _, photo in ipairs(pc:getPublishedPhotos()) do
+      if photo:getRemoteId() then return true end
+    end
+    return false
+  end, true) or false
 
   if type(cs.addObserver) == 'function' then
     cs:addObserver('type', function(props, key, value)
@@ -395,8 +411,18 @@ end
 function provider.goToPublishedCollection(publishSettings, info)
   local cs = settingsOf(info.publishedCollection)
   if collectionKind(cs) == 'gallery' then
-    local url = safe(function() return info.publishedCollection:getRemoteUrl() end, nil) or info.remoteUrl
-    if url then LrHttp.openUrlInBrowser(url) end
+    local pc = info.publishedCollection
+    local url = (cs.galleryUrl ~= nil and cs.galleryUrl ~= '' and cs.galleryUrl)
+      or safe(function() return pc:getRemoteUrl() end, nil) or info.remoteUrl
+    local galleryId = safe(function() return pc:getRemoteId() end, nil)
+    LrTasks.startAsyncTask(function()
+      -- Ask the site for the current link, in case it was replaced since the last publish.
+      if galleryId then
+        local ok, g = LrTasks.pcall(SiteAPI.getGallery, publishSettings, galleryId)
+        if ok and g and g.url then url = g.url end
+      end
+      if url then LrHttp.openUrlInBrowser(url) end
+    end)
     return
   end
   local series = collectionSeries(info.publishedCollection)
