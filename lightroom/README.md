@@ -13,6 +13,42 @@
    - Click **Test connection**. It should say "Connected. 6 series available."
 5. Click **Save**.
 
+## Collection types
+
+Each published collection is either a **Portfolio series** or a **Shared gallery**:
+
+- A new collection starts with no type, and Lightroom won't publish it until you choose one. To set it, right-click the collection and choose **Edit Collection…**. This way client photos can't end up in the portfolio by accident.
+- Once a collection has published photos, its type is locked. To switch, make a new collection.
+- Collections created before galleries existed are portfolio series.
+
+## Shared galleries
+
+A shared gallery is a private set of photos at its own link, for friends, family or clients. It never appears in the portfolio, sitemap or search engines.
+
+In the collection settings (**Edit Collection…**):
+
+| Setting | What it does |
+|---|---|
+| **Title**, **Description** | Shown at the top of the gallery. |
+| **Allow free downloads** | Adds a Download button to every photo. Off by default. |
+| **Show visitors who favorited each photo** | On: visitors see names under each photo ("Ana, Mom"). Off: they only see the count. You always see names in `/admin/galleries`. |
+| **Password** | Optional. Changing or removing it asks everyone, including people already in, for the new one. Publishing with the same password changes nothing. |
+| **Link** | The gallery's address, available after the first publish. Copy it from here or from `/admin/galleries`. |
+| **New link** | Replaces the address, and the old one stops working. Favorites and comments are kept; send the new link to whoever should keep access. |
+
+Changes to these settings reach the site when you save them, without republishing.
+
+What visitors can do:
+- **Favorite:** tap ♡. They can add a name once; anyone who doesn't is shown as "Someone".
+- **Comment:** comments appear straight away, and you get an email for each one.
+- **Download:** only when downloads are allowed.
+
+What you see:
+- `/admin/galleries` lists every gallery with its favorites (names included), comments and visitors.
+- In Lightroom, gallery comments show in the **Comments** panel and favorite counts show as likes.
+- Photos are ordered by capture time.
+- Deleting the collection deletes the gallery, including its favorites and comments.
+
 ## Publish
 
 - Each collection under the service is **one series**. A default "After Dark" collection is created for you. To add another, right-click the service and choose **Create Published Collection…**, then pick the **Series**. A collection named like a series, such as "Steam City", selects that series for you.
@@ -50,6 +86,19 @@ Photos already in the repo (`content/series.ts`) aren't managed by the plugin. T
 - **"The API token was rejected":** paste the token again in the service settings. To edit them, double-click the service name.
 - **"This collection has no series":** right-click the collection, choose **Edit Collection…**, and pick a series. If the menu is empty, click **Test connection** in the service settings first.
 - **Plug-in errors:** File → Plug-in Manager shows the plugin's status and any load errors.
+
+## Testing the plugin
+
+`lightroom/test/harness.lua` runs the plugin's own Lua code against a running site, with stand-ins for Lightroom's modules.
+
+```bash
+npm run dev   # in another terminal
+lua lightroom/test/harness.lua lightroom/MannyDevelops.lrplugin http://localhost:3000 "$LR_PUBLISH_TOKEN" a.jpg b.jpg
+```
+
+It can't test Lightroom itself, such as the dialogs, the keychain or catalog writes; for those, publish a test collection in Lightroom Classic.
+
+The site's database is shared with production, so a harness run uses up portfolio frame numbers (for example `ADK·10–12`). Delete its leftovers before publishing for real, or accept the gap in numbering.
 
 ## How it works
 

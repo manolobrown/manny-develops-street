@@ -1,6 +1,6 @@
 import "server-only";
 import { sql } from "@/lib/db";
-import { hashPassword, newGalleryPhotoId, newGallerySlug, randomToken } from "./tokens.ts";
+import { hashPassword, newGalleryPhotoId, newGallerySlug, randomToken, verifyPassword } from "./tokens.ts";
 
 /*
  * Data access for shared galleries (db/migrations/004_galleries.sql).
@@ -114,8 +114,11 @@ export async function upsertGallery(input: GalleryInput): Promise<GalleryWithSec
     hash = null;
     bump = 1;
   } else if (typeof input.password === "string" && input.password !== "") {
-    hash = hashPassword(input.password);
-    bump = 1;
+    // The plugin sends the password on every publish; only a different one ends existing access.
+    if (!current.passwordHash || !verifyPassword(input.password, current.passwordHash)) {
+      hash = hashPassword(input.password);
+      bump = 1;
+    }
   }
   const rows = (await sql()`
     update galleries set

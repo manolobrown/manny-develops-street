@@ -77,20 +77,26 @@ function SiteAPI.listSeries(settings)
   return get(settings, '/api/lr/series', 'Loading series').series or {}
 end
 
---- Publishes or republishes one rendered JPEG. Returns { id, url, src }.
---- remoteId nil → new frame; otherwise replaces that frame.
-function SiteAPI.uploadPhoto(settings, remoteId, filePath, fields)
+-- Multipart upload of a rendered JPEG plus string fields.
+local function postImage(settings, path, filePath, fields, keys, what)
   local content = {
     { name = 'photo', fileName = 'photo.jpg', filePath = filePath, contentType = 'image/jpeg' },
   }
-  for _, key in ipairs({ 'series', 'alt', 'caption', 'place', 'year' }) do
+  for _, key in ipairs(keys) do
     if fields[key] and fields[key] ~= '' then
       content[#content + 1] = { name = key, value = fields[key] }
     end
   end
-  local path = remoteId and ('/api/lr/photos/' .. remoteId) or '/api/lr/photos'
   local body, headers = LrHttp.postMultipart(SiteAPI.baseUrl(settings) .. path, content, authHeaders(settings), TIMEOUT)
-  return handle(body, headers, remoteId and ('Republishing ' .. remoteId) or 'Publishing')
+  return handle(body, headers, what)
+end
+
+--- Publishes or republishes one rendered JPEG into a portfolio series. Returns { id, url, src }.
+--- remoteId nil → new frame; otherwise replaces that frame.
+function SiteAPI.uploadPhoto(settings, remoteId, filePath, fields)
+  local path = remoteId and ('/api/lr/photos/' .. remoteId) or '/api/lr/photos'
+  return postImage(settings, path, filePath, fields, { 'series', 'alt', 'caption', 'place', 'year' },
+    remoteId and ('Republishing ' .. remoteId) or 'Publishing')
 end
 
 function SiteAPI.deletePhoto(settings, remoteId)
@@ -105,6 +111,57 @@ end
 
 function SiteAPI.addComment(settings, remoteId, text)
   return send(settings, 'POST', '/api/lr/comments', { photoId = remoteId, body = text }, 'Posting comment')
+end
+
+-- ── Shared galleries ────────────────────────────────────────────────────
+
+--- Gallery photo ids look like "gp" + 14 letters/digits; portfolio frames like "adk-10".
+function SiteAPI.isGalleryPhotoId(id)
+  return type(id) == 'string' and id:match('^gp%w+$') ~= nil
+end
+
+local function galleryPayload(fields)
+  return {
+    title = fields.title,
+    description = fields.description or '',
+    allowDownloads = fields.allowDownloads == true,
+    showNames = fields.showNames == true,
+    -- Always sent: '' removes the password; the same password again changes nothing.
+    password = fields.password or '',
+  }
+end
+
+--- Creates (id nil) or updates a gallery. Returns { id, slug, url, ... }.
+function SiteAPI.saveGallery(settings, id, fields)
+  if id then
+    return send(settings, 'PUT', '/api/lr/galleries/' .. id, galleryPayload(fields), 'Updating the gallery')
+  end
+  return send(settings, 'POST', '/api/lr/galleries', galleryPayload(fields), 'Creating the gallery')
+end
+
+function SiteAPI.newGalleryLink(settings, id)
+  return send(settings, 'POST', '/api/lr/galleries/' .. id .. '/new-link', nil, 'Replacing the gallery link')
+end
+
+function SiteAPI.deleteGallery(settings, id)
+  return send(settings, 'DELETE', '/api/lr/galleries/' .. id, nil, 'Deleting the gallery')
+end
+
+--- Publishes (remoteId nil) or republishes a photo in a gallery. Returns { id, url, src }.
+function SiteAPI.uploadGalleryPhoto(settings, galleryId, remoteId, filePath, fields)
+  local path = remoteId and ('/api/lr/gallery-photos/' .. remoteId) or ('/api/lr/galleries/' .. galleryId .. '/photos')
+  return postImage(settings, path, filePath, fields, { 'alt', 'caption', 'place', 'year', 'capturedAt' },
+    remoteId and 'Republishing a gallery photo' or 'Publishing to the gallery')
+end
+
+function SiteAPI.deleteGalleryPhoto(settings, remoteId)
+  return send(settings, 'DELETE', '/api/lr/gallery-photos/' .. remoteId, nil, 'Removing a gallery photo')
+end
+
+--- { [photoId] = favorites }
+function SiteAPI.getFavoriteCounts(settings, ids)
+  if #ids == 0 then return {} end
+  return get(settings, '/api/lr/favorites?ids=' .. table.concat(ids, ','), 'Loading favorites').counts or {}
 end
 
 return SiteAPI

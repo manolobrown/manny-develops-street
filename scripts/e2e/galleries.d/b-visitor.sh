@@ -61,6 +61,8 @@ put_gallery "$BG" '{"title":"E2E Clients","allowDownloads":true,"showNames":fals
 expect "old cookie after password change → 401" 401 "$(code -b "$J1" "$API/state")"
 expect "old password no longer works" 401 "$(code -c "$J1" -b "$J1" -H 'Content-Type: application/json' -d '{"password":"pw1"}' "$API/unlock")"
 expect "new password works" 200 "$(code -c "$J1" -b "$J1" -H 'Content-Type: application/json' -d '{"password":"pw2"}' "$API/unlock")"
+put_gallery "$BG" '{"title":"E2E Clients","allowDownloads":true,"showNames":false,"password":"pw2"}' >/dev/null
+expect "re-sending the same password keeps access (plugin resends it on every publish)" 200 "$(code -b "$J1" "$API/state")"
 
 # Review 2: new link
 NS=$(curl -s -X POST -H "$AUTH" "$BASE/api/lr/galleries/$BG/new-link" | jq -r .slug)
