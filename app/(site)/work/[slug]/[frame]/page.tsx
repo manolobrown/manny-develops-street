@@ -25,6 +25,12 @@ export async function generateMetadata(props: PageProps<"/work/[slug]/[frame]">)
       description: photo.alt,
       images: [{ url: photo.src, width: photo.width, height: photo.height, alt: photo.alt }],
     },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description: photo.alt,
+      images: [{ url: photo.src, alt: photo.alt }],
+    },
   };
 }
 
