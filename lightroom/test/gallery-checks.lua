@@ -61,6 +61,19 @@ return function(provider, settings, publish, fakeCollection, check, f, curl, shq
   local re = publish(pc, { { file = jpeg2, remoteId = p1, meta = { title = 'Gallery one, edited' } } })[1]
   check(re.failed == nil and re.recordedId == p1, 'gallery republish keeps the photo id')
 
+  -- If Lightroom lost the collection's gallery id (or it points at another gallery),
+  -- publishing re-attaches to the gallery its photos are actually in, instead of
+  -- creating a new, empty gallery.
+  local lost = fakeCollection(cs, 'Harness Family')
+  lost.photos = { p1, p2 }
+  publish(lost, { { file = jpeg1, remoteId = p1, meta = { title = 'Gallery one, again' } } })
+  check(lost.remoteId == gid, 'a collection that lost its gallery id re-attaches to its photos\' gallery: ' .. tostring(lost.remoteId))
+  local stray = fakeCollection(cs, 'Harness Family')
+  stray.photos = { p1, p2 }
+  stray.remoteId = '00000000-0000-0000-0000-000000000000'
+  publish(stray, { { file = jpeg1, remoteId = p2, meta = { title = 'Gallery two, again' } } })
+  check(stray.remoteId == gid, 'a collection pointing at the wrong gallery is pointed back at its photos\' gallery')
+
   -- Visitor gets in with pw1; publishing again (same password) keeps their access.
   local jar = os.tmpname()
   local unlock = curl('-c ' .. shquote(jar) .. " -H 'Content-Type: application/json' -d '{\"password\":\"pw1\"}' " .. shquote(baseUrl .. '/api/g/' .. slug .. '/unlock'))
