@@ -1,13 +1,15 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { GalleryCover } from "@/components/gallery/GalleryCover";
 import { GalleryGrid } from "@/components/gallery/GalleryGrid";
-import { GalleryHeader } from "@/components/gallery/GalleryHeader";
 import { GalleryStateProvider } from "@/components/gallery/GalleryState";
+import { BackToTop, GalleryToolbar } from "@/components/gallery/GalleryToolbar";
 import { NamePrompt } from "@/components/gallery/NamePrompt";
 import { PasswordGate } from "@/components/gallery/PasswordGate";
 import { loadGallery } from "@/lib/galleries/access";
 import { favoriteSummary, galleryBySlug, listGalleryPhotos, visitorName } from "@/lib/galleries/db";
 import { galleryMetadata } from "@/lib/galleries/metadata";
+import { dateRangeLabel } from "@/lib/galleries/moments";
 
 export async function generateMetadata(props: PageProps<"/g/[slug]">): Promise<Metadata> {
   const gallery = await galleryBySlug((await props.params).slug);
@@ -30,6 +32,8 @@ export default async function GalleryPage(props: PageProps<"/g/[slug]">) {
     favoriteSummary(gallery.id, visitorId, gallery.showNames),
     visitorName(visitorId),
   ]);
+  // The cover chosen in Lightroom or on the admin page, else the first photo.
+  const cover = photos.find((p) => p.id === gallery.coverPhotoId) ?? photos[0];
 
   return (
     <GalleryStateProvider
@@ -40,7 +44,14 @@ export default async function GalleryPage(props: PageProps<"/g/[slug]">) {
       initialName={name}
     >
       <main>
-        <GalleryHeader title={gallery.title} description={gallery.description} count={photos.length} />
+        <GalleryCover
+          photo={cover && { id: cover.id, src: cover.src, blurDataURL: cover.blurDataURL, alt: cover.alt }}
+          title={gallery.title}
+          description={gallery.description}
+          dateLabel={dateRangeLabel(photos)}
+          count={photos.length}
+        />
+        <GalleryToolbar title={gallery.title} total={photos.length} />
         <GalleryGrid
           photos={photos.map((p) => ({
             id: p.id,
@@ -50,12 +61,14 @@ export default async function GalleryPage(props: PageProps<"/g/[slug]">) {
             blurDataURL: p.blurDataURL,
             alt: p.alt,
             position: p.position,
+            capturedAt: p.capturedAt,
           }))}
         />
         <footer className="border-t border-line-soft px-pad py-8 font-mono text-[11px] uppercase tracking-[0.08em] text-ink-3">
           Shared privately by Manuel Peña · Please don&apos;t repost without asking
         </footer>
       </main>
+      <BackToTop />
       <NamePrompt />
     </GalleryStateProvider>
   );
