@@ -24,6 +24,7 @@ function namesLine(names: string[]): string {
 export default async function AdminGalleryPage(props: PageProps<"/admin/galleries/[id]">) {
   const detail = await adminGalleryDetail((await props.params).id);
   if (!detail) notFound();
+  const mismatch = (await props.searchParams).delete === "mismatch";
   const { gallery, photos, favorites, visitors, comments } = detail;
   const cover = photos.find((p) => p.id === gallery.coverPhotoId);
   const byFavorites = [...photos].sort((a, b) => (favorites[b.id]?.count ?? 0) - (favorites[a.id]?.count ?? 0) || a.position - b.position);
@@ -139,6 +140,42 @@ export default async function AdminGalleryPage(props: PageProps<"/admin/gallerie
           </tbody>
         </table>
       )}
+
+      <section id="delete" className="mt-16 border border-accent/60 p-4">
+        <h2 className={`m-0 ${label} text-accent`}>Delete this gallery</h2>
+        <p className="mt-3 mb-0 text-sm">
+          Removes the gallery from the site for good: its link stops working, and its {photos.length} photos,{" "}
+          {visitors.length} visitors, favorites and {comments.length} comments are deleted. This can&apos;t be undone. The photos
+          stay in your Lightroom catalog.
+        </p>
+        <p className="mt-2 mb-0 text-sm opacity-70">
+          Also delete the collection in Lightroom, or the next Publish there creates this gallery again with a new link.
+        </p>
+        {mismatch && (
+          <p role="alert" className="mt-3 mb-0 text-sm text-accent">
+            The title you typed didn&apos;t match, so nothing was deleted.
+          </p>
+        )}
+        <details className="mt-4" open={mismatch}>
+          <summary className={`${label} cursor-pointer border border-accent px-2 py-1 text-accent [list-style:none] inline-block`}>
+            Delete gallery…
+          </summary>
+          <form method="post" action={`/admin/galleries/${gallery.id}/delete`} className="mt-4 flex flex-wrap items-end gap-3">
+            <label className="flex min-w-[16rem] flex-1 flex-col gap-1 text-sm">
+              <span>
+                Type <strong>{gallery.title}</strong> to confirm
+              </span>
+              <input
+                name="confirm"
+                required
+                autoComplete="off"
+                className="border border-current/40 bg-transparent px-2 py-1.5"
+              />
+            </label>
+            <button className={`${label} bg-accent px-3 py-2 text-white hover:opacity-85`}>Delete forever</button>
+          </form>
+        </details>
+      </section>
     </main>
   );
 }

@@ -9,8 +9,9 @@ export const dynamic = "force-dynamic";
 
 const label = "font-mono text-[11px] uppercase tracking-[0.08em]";
 
-export default async function AdminGalleriesPage() {
+export default async function AdminGalleriesPage(props: PageProps<"/admin/galleries">) {
   const galleries = await adminGallerySummaries();
+  const deleted = (await props.searchParams).deleted === "1";
   return (
     <main className="mx-auto max-w-4xl px-4 py-12 md:px-6">
       <div className={`flex items-baseline justify-between ${label} opacity-70`}>
@@ -23,6 +24,12 @@ export default async function AdminGalleriesPage() {
       <p className={`mt-2 ${label} opacity-70`}>
         {galleries.length} {galleries.length === 1 ? "gallery" : "galleries"} · created and edited from Lightroom
       </p>
+
+      {deleted && (
+        <p role="status" className="mt-6 border border-current/30 px-3 py-2 text-sm">
+          Gallery deleted. If its collection is still in Lightroom, delete it there too.
+        </p>
+      )}
 
       {galleries.length === 0 && (
         <p className="mt-10 opacity-70">No galleries yet. In Lightroom, make a published collection and choose “Shared gallery”.</p>
