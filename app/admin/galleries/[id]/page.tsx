@@ -120,6 +120,7 @@ export default async function AdminGalleryPage(props: PageProps<"/admin/gallerie
               <th className="py-2 font-normal">Name</th>
               <th className="py-2 font-normal">Favorites</th>
               <th className="py-2 font-normal">Comments</th>
+              <th className="py-2 font-normal">Picks</th>
               <th className="py-2 font-normal">Last seen</th>
             </tr>
           </thead>
@@ -129,6 +130,9 @@ export default async function AdminGalleryPage(props: PageProps<"/admin/gallerie
                 <td className="py-2">{v.name ?? <span className="opacity-60">Someone</span>}</td>
                 <td className="py-2 tabular-nums">{v.favorites}</td>
                 <td className="py-2 tabular-nums">{v.comments}</td>
+                <td className="py-2">
+                  {v.picksSentAt ? `Picks sent ${when(v.picksSentAt)} (${v.picksCount})` : <span className="opacity-60">—</span>}
+                </td>
                 <td className="py-2">{when(v.lastSeenAt)}</td>
               </tr>
             ))}

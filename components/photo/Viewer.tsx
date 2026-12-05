@@ -38,6 +38,8 @@ type Props = {
   extraControls?: (photo: ViewerPhoto) => ReactNode;
   /** Accessible name of the filmstrip. */
   filmstripLabel?: string;
+  /** Double-tap (touch) or double-click on the photo, e.g. to favorite it. */
+  onPhotoDoubleTap?: (photo: ViewerPhoto) => void;
 };
 
 // The photo fills the stage (full width on every screen), so ask for full-width sources.
@@ -83,12 +85,14 @@ export function Viewer({
   comments,
   extraControls,
   filmstripLabel = "Frames in this series",
+  onPhotoDoubleTap,
 }: Props) {
   const router = useRouter();
   const dialogRef = useRef<HTMLDivElement>(null);
   const backdropRef = useRef<HTMLDivElement>(null);
   const returnFocusRef = useRef<HTMLElement | null>(null);
   const touchX = useRef<number | null>(null);
+  const lastTap = useRef(0);
   const closing = useRef(false);
 
   const [index, setIndex] = useState(initialIndex);
@@ -377,7 +381,17 @@ export function Viewer({
         if (touchX.current === null) return;
         const dx = e.changedTouches[0].clientX - touchX.current;
         touchX.current = null;
-        if (Math.abs(dx) > 50) step(dx < 0 ? nextIndex : prevIndex);
+        if (Math.abs(dx) > 50) return step(dx < 0 ? nextIndex : prevIndex);
+        // Double-tap on the photo itself (not on controls).
+        const onPhoto = e.target instanceof Element && e.target.closest("[data-viewer-stage]") && !e.target.closest("button, a");
+        if (!onPhotoDoubleTap || !onPhoto) return;
+        const now = Date.now();
+        if (now - lastTap.current < 300) {
+          lastTap.current = 0;
+          onPhotoDoubleTap(photo);
+        } else {
+          lastTap.current = now;
+        }
       }}
     >
       <div ref={backdropRef} aria-hidden className="absolute inset-0 -z-10 bg-viewer" />
@@ -403,7 +417,13 @@ export function Viewer({
       </div>
 
       {/* Stage: two stacked slots; the next frame crossfades in over the current one */}
-      <div className="relative grid min-h-0 grid-cols-1 grid-rows-1 px-4 md:px-20">
+      <div
+        data-viewer-stage
+        className="relative grid min-h-0 grid-cols-1 grid-rows-1 px-4 select-none md:px-20"
+        onDoubleClick={(e) => {
+          if (onPhotoDoubleTap && !(e.target instanceof Element && e.target.closest("button, a"))) onPhotoDoubleTap(photo);
+        }}
+      >
         {slots.map((slot, k) => (
           <div
             key={k}
