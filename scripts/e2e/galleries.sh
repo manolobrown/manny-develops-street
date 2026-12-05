@@ -26,10 +26,10 @@ expect() { # label expected actual
   if [ "$2" = "$3" ]; then pass "$1"; else fail "$1 (expected '$2', got '$3')"; fi
 }
 expect_match() { # label regex actual
-  if echo "$3" | grep -Eq "$2"; then pass "$1"; else fail "$1 (expected /$2/, got '$(echo "$3" | head -c 200)')"; fi
+  if printf '%s' "$3" | grep -E "$2" >/dev/null; then pass "$1"; else fail "$1 (expected /$2/, got '$(printf '%s' "$3" | head -c 200)')"; fi
 }
 expect_no_match() {
-  if echo "$3" | grep -Eq "$2"; then fail "$1 (unexpected /$2/)"; else pass "$1"; fi
+  if printf '%s' "$3" | grep -E "$2" >/dev/null; then fail "$1 (unexpected /$2/)"; else pass "$1"; fi
 }
 code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
 

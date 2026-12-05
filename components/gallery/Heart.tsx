@@ -45,7 +45,11 @@ export function Heart({ photoId, tone = "page" }: { photoId: string; tone?: "pag
   }
 
   const base =
-    tone === "viewer" ? "text-white hover:text-white/70" : fav.mine ? "text-accent" : "text-ink-2 hover:text-ink";
+    tone === "viewer"
+      ? "min-h-11 min-w-11 justify-center px-3 text-white hover:text-white/70"
+      : fav.mine
+        ? "text-accent"
+        : "text-ink-2 hover:text-ink";
   return (
     <button
       type="button"

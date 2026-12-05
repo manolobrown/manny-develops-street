@@ -17,9 +17,21 @@ type Props = {
   moderated?: boolean;
   /** Called after a comment is posted (galleries use it to ask for a name). */
   onPosted?: () => void;
+  /**
+   * Controlled open state, for a panel that stays open while stepping between
+   * photos (galleries). Without it the component manages its own state.
+   */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  /**
+   * "panel": render only the panel (the caller has its own toggle). It's a
+   * bottom sheet on phones and fills its container from lg up (a side column).
+   * "toggle" (default): toggle button plus an overlay panel (portfolio).
+   */
+  mode?: "toggle" | "panel";
 };
 
-type Load = { state: "loading" } | { state: "ready"; comments: PublicComment[] } | { state: "error" };
+type Load = { state: "loading" } | { state: "ready"; url: string; comments: PublicComment[] } | { state: "error"; url: string };
 type Send = { state: "idle" } | { state: "sending" } | { state: "sent" } | { state: "error"; message: string };
 
 const dateFmt = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" });
@@ -29,10 +41,23 @@ const dateFmt = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric
  * comments for this frame and a form. New comments are held for approval.
  * Keyed by frame in the viewer, so stepping resets it and loads the new frame.
  */
-export function Comments({ photoId, label, endpoint, moderated = true, onPosted }: Props) {
+export function Comments({
+  photoId,
+  label,
+  endpoint,
+  moderated = true,
+  onPosted,
+  open: openProp,
+  onOpenChange,
+  mode = "toggle",
+}: Props) {
   const url = endpoint ?? `/api/photos/${encodeURIComponent(photoId)}/comments`;
-  const [open, setOpen] = useState(false);
-  const [load, setLoad] = useState<Load>({ state: "loading" });
+  const [openState, setOpenState] = useState(false);
+  const open = openProp ?? openState;
+  const setOpen = (next: boolean) => (onOpenChange ? onOpenChange(next) : setOpenState(next));
+  const [loaded, setLoad] = useState<Load>({ state: "loading" });
+  // Comments for another photo (we just stepped) count as still loading.
+  const load: Load = loaded.state !== "loading" && loaded.url !== url ? { state: "loading" } : loaded;
   const [send, setSend] = useState<Send>({ state: "idle" });
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[] | undefined>>({});
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -43,9 +68,9 @@ export function Comments({ photoId, label, endpoint, moderated = true, onPosted 
     const ctrl = new AbortController();
     fetch(url, { signal: ctrl.signal })
       .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
-      .then((d: { comments: PublicComment[] }) => setLoad({ state: "ready", comments: d.comments }))
+      .then((d: { comments: PublicComment[] }) => setLoad({ state: "ready", url, comments: d.comments }))
       .catch(() => {
-        if (!ctrl.signal.aborted) setLoad({ state: "error" });
+        if (!ctrl.signal.aborted) setLoad({ state: "error", url });
       });
     return () => ctrl.abort();
   }, [url]);
@@ -81,7 +106,7 @@ export function Comments({ photoId, label, endpoint, moderated = true, onPosted 
           const posted = (await res.json().catch(() => ({}))) as { comment?: PublicComment };
           if (posted.comment) {
             const c = posted.comment;
-            setLoad((l) => (l.state === "ready" ? { state: "ready", comments: [...l.comments, c] } : l));
+            setLoad((l) => (l.state === "ready" && l.url === url ? { ...l, comments: [...l.comments, c] } : l));
           }
           setSend({ state: "idle" });
         } else {
@@ -110,25 +135,32 @@ export function Comments({ photoId, label, endpoint, moderated = true, onPosted 
   const err = (k: string) =>
     fieldErrors[k]?.[0] && <span className="mt-1 block text-xs normal-case tracking-normal text-accent">{fieldErrors[k]?.[0]}</span>;
 
+  const panelClass =
+    mode === "panel"
+      ? "fixed inset-x-0 bottom-0 z-20 flex max-h-[70dvh] flex-col border-t border-white/20 bg-viewer text-left normal-case tracking-normal text-white lg:static lg:z-auto lg:h-full lg:max-h-none lg:border-t-0 lg:border-l motion-safe:animate-[fade-in_var(--dur-base)_var(--ease-editorial)]"
+      : "fixed inset-x-0 bottom-0 z-20 flex max-h-[85dvh] flex-col border-t border-white/20 bg-viewer text-left normal-case tracking-normal text-white sm:inset-y-0 sm:left-auto sm:right-0 sm:max-h-none sm:w-[400px] sm:border-l sm:border-t-0 motion-safe:animate-[fade-in_var(--dur-base)_var(--ease-editorial)]";
+
   return (
     <>
+      {mode === "toggle" && (
       <button
         ref={buttonRef}
         type="button"
-        onClick={() => setOpen((o) => !o)}
+        onClick={() => setOpen(!open)}
         aria-expanded={open}
         aria-controls={open ? `${headingId}-panel` : undefined}
         className="inline-flex items-center gap-2 text-white hover:text-white/70"
       >
         Comments{count ? ` (${count})` : ""}
       </button>
+      )}
 
       {open && (
         <aside
           ref={panelRef}
           id={`${headingId}-panel`}
           aria-labelledby={headingId}
-          className="fixed inset-x-0 bottom-0 z-20 flex max-h-[85dvh] flex-col border-t border-white/20 bg-viewer text-left normal-case tracking-normal text-white sm:inset-y-0 sm:left-auto sm:right-0 sm:max-h-none sm:w-[400px] sm:border-l sm:border-t-0 motion-safe:animate-[fade-in_var(--dur-base)_var(--ease-editorial)]"
+          className={panelClass}
           // Keep the viewer's shortcuts and swipe from acting while the panel is in use.
           onKeyDown={(e) => {
             if (e.key === "Escape") {
