@@ -32,6 +32,7 @@ export function galleryResult(g: GalleryWithSecret) {
     showNames: g.showNames,
     hasPassword: g.hasPassword,
     coverPhotoId: g.coverPhotoId,
+    coverSource: g.coverSource,
   };
 }
 

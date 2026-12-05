@@ -25,6 +25,7 @@ export default async function AdminGalleryPage(props: PageProps<"/admin/gallerie
   const detail = await adminGalleryDetail((await props.params).id);
   if (!detail) notFound();
   const { gallery, photos, favorites, visitors, comments } = detail;
+  const cover = photos.find((p) => p.id === gallery.coverPhotoId);
   const byFavorites = [...photos].sort((a, b) => (favorites[b.id]?.count ?? 0) - (favorites[a.id]?.count ?? 0) || a.position - b.position);
 
   return (
@@ -43,6 +44,24 @@ export default async function AdminGalleryPage(props: PageProps<"/admin/gallerie
         {gallery.showNames ? " · Names shown to visitors" : " · Names hidden from visitors"}
       </p>
 
+      <div className="mt-8 flex flex-wrap items-center gap-x-4 gap-y-2 border border-current/20 p-4">
+        <span className={label}>Link preview cover</span>
+        <span className="text-sm">
+          {cover
+            ? `Photo ${pad(cover.position)}, ${gallery.coverSource === "site" ? "chosen here" : "from the “cover” keyword in Lightroom"}`
+            : "First photo (no cover chosen)"}
+        </span>
+        {cover && (
+          <form method="post" action={`/admin/galleries/${gallery.id}/cover`} className="ml-auto">
+            <input type="hidden" name="photoId" value="" />
+            <button className={`${label} border border-current px-2 py-1 hover:opacity-70`}>Use first photo</button>
+          </form>
+        )}
+        {gallery.hasPassword && (
+          <p className="m-0 w-full text-xs opacity-60">This gallery has a password, so shared links show no photo.</p>
+        )}
+      </div>
+
       <h2 className={`mt-12 ${label}`}>Photos, most favorited first</h2>
       <ul className="mt-4 space-y-6">
         {byFavorites.map((p) => {
@@ -54,9 +73,19 @@ export default async function AdminGalleryPage(props: PageProps<"/admin/gallerie
                 <Image src={p.src} alt={p.alt} width={p.width} height={p.height} sizes="96px" className="h-auto w-24" />
               </Link>
               <div className="min-w-0">
-                <p className={label}>
-                  {pad(p.position)} · <span aria-hidden>♥</span> {fav.count}
-                </p>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className={`m-0 ${label}`}>
+                    {pad(p.position)} · <span aria-hidden>♥</span> {fav.count}
+                  </p>
+                  {p.id === gallery.coverPhotoId ? (
+                    <span className={`${label} bg-accent px-2 py-1 text-white`}>Cover</span>
+                  ) : (
+                    <form method="post" action={`/admin/galleries/${gallery.id}/cover`}>
+                      <input type="hidden" name="photoId" value={p.id} />
+                      <button className={`${label} border border-current px-2 py-1 opacity-70 hover:opacity-100`}>Make cover</button>
+                    </form>
+                  )}
+                </div>
                 {fav.count > 0 && <p className="mt-1 text-sm">{namesLine(fav.names ?? [])}</p>}
                 {photoComments.map((c) => (
                   <div key={c.id} className="mt-3 flex items-start justify-between gap-4 text-sm">

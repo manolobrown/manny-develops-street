@@ -18,6 +18,8 @@ export type Gallery = {
   accessVersion: number;
   /** Link-preview photo; null = use the first photo. */
   coverPhotoId: string | null;
+  /** Where the cover was chosen: the Lightroom keyword or the admin page. */
+  coverSource: "lightroom" | "site" | null;
 };
 
 export type GalleryWithSecret = Gallery & { passwordHash: string | null };
@@ -51,6 +53,7 @@ type GalleryRow = {
   password_hash: string | null;
   access_version: number;
   cover_photo_id: string | null;
+  cover_source: "lightroom" | "site" | null;
 };
 
 const toGallery = (r: GalleryRow): GalleryWithSecret => ({
@@ -63,6 +66,7 @@ const toGallery = (r: GalleryRow): GalleryWithSecret => ({
   hasPassword: !!r.password_hash,
   accessVersion: r.access_version,
   coverPhotoId: r.cover_photo_id ?? null,
+  coverSource: r.cover_source ?? null,
   passwordHash: r.password_hash,
 });
 
@@ -259,13 +263,43 @@ export async function deleteGalleryPhoto(photoId: string): Promise<string | null
   return rows[0]?.pathname ?? null;
 }
 
-/** Makes the photo its gallery's cover, or (isCover false) stops it being the cover. */
-export async function setCover(galleryId: string, photoId: string, isCover: boolean): Promise<void> {
-  if (isCover) {
-    await sql()`update galleries set cover_photo_id = ${photoId} where id = ${galleryId}`;
+/**
+ * Lightroom reported whether a photo has the "cover" keyword (sent with every
+ * gallery upload). Most recent choice wins:
+ * - keyword on a photo that didn't have it before → that photo becomes the cover;
+ * - the same keyworded photo republished → nothing changes (not a new choice);
+ * - keyword removed → clears the cover only if the keyword had set it.
+ */
+export async function reportLightroomCover(galleryId: string, photoId: string, hasKeyword: boolean): Promise<void> {
+  if (hasKeyword) {
+    await sql()`
+      update galleries
+      set cover_photo_id = ${photoId}, cover_source = 'lightroom', lr_cover_photo_id = ${photoId}
+      where id = ${galleryId} and lr_cover_photo_id is distinct from ${photoId}
+    `;
   } else {
-    await sql()`update galleries set cover_photo_id = null where id = ${galleryId} and cover_photo_id = ${photoId}`;
+    await sql()`
+      update galleries set
+        cover_photo_id = case when cover_photo_id = ${photoId} and cover_source = 'lightroom' then null else cover_photo_id end,
+        cover_source   = case when cover_photo_id = ${photoId} and cover_source = 'lightroom' then null else cover_source end,
+        lr_cover_photo_id = null
+      where id = ${galleryId} and lr_cover_photo_id = ${photoId}
+    `;
   }
+}
+
+/** The cover chosen on the admin page (null: use the first photo). The photo must be in the gallery. */
+export async function setSiteCover(galleryId: string, photoId: string | null): Promise<boolean> {
+  if (photoId === null) {
+    await sql()`update galleries set cover_photo_id = null, cover_source = null where id = ${galleryId}`;
+    return true;
+  }
+  const rows = (await sql()`
+    update galleries set cover_photo_id = ${photoId}, cover_source = 'site'
+    where id = ${galleryId} and exists (select 1 from gallery_photos p where p.id = ${photoId} and p.gallery_id = ${galleryId})
+    returning id
+  `) as { id: string }[];
+  return rows.length > 0;
 }
 
 // ── Visitors & favorites ────────────────────────────────────────────────

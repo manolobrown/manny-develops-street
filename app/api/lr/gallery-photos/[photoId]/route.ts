@@ -1,4 +1,4 @@
-import { deleteGalleryPhoto, galleryById, galleryPhoto, replaceGalleryPhoto, setCover } from "@/lib/galleries/db";
+import { deleteGalleryPhoto, galleryById, galleryPhoto, replaceGalleryPhoto, reportLightroomCover } from "@/lib/galleries/db";
 import { parsePhotoFields, photoUrl } from "@/lib/galleries/lr";
 import { randomToken } from "@/lib/galleries/tokens";
 import { formFields, imageInfo, jsonError, readImageUpload, removeImage, requireToken, storeImage } from "@/lib/lr";
@@ -42,7 +42,7 @@ export async function POST(request: Request, ctx: Ctx) {
     blurDataURL: info.blurDataURL,
   });
   if (previous) await removeImage(previous);
-  if (cover !== undefined) await setCover(gallery.id, photoId, cover);
+  if (cover !== undefined) await reportLightroomCover(gallery.id, photoId, cover);
   return Response.json({ id: photoId, url: photoUrl(gallery.slug, photoId), src: blob.url });
 }
 
