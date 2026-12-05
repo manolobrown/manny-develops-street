@@ -73,6 +73,11 @@ return function(provider, settings, publish, fakeCollection, check, f, curl, shq
   -- Ratings: favorite counts reach Lightroom.
   local ratings = {}
   provider.getRatingsFromPublishedCollection(settings, { { remoteId = p1 }, { remoteId = p2 } }, function(t)
+    -- Like Lightroom: the callback takes publishedPhoto and rating only; anything else is rejected
+    -- ("In function ratings callback, invalid parameter ratingType").
+    for k in pairs(t) do
+      if k ~= 'publishedPhoto' and k ~= 'rating' then error('In function ratings callback, invalid parameter ' .. k) end
+    end
     ratings[t.publishedPhoto.remoteId] = t.rating
   end)
   check(ratings[p2] == 1 and (ratings[p1] or 0) == 0, 'favorite counts arrive as ratings: ' .. tostring(ratings[p2]))
