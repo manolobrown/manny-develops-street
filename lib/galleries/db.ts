@@ -414,6 +414,32 @@ export async function favoriteCounts(photoIds: string[]): Promise<Record<string,
   return out;
 }
 
+// ── Picks ("Send my picks to Manuel") ───────────────────────────────────
+
+/** This visitor's favorites in the gallery, in gallery order. */
+export async function visitorFavoriteIds(galleryId: string, visitorId: string): Promise<string[]> {
+  const photos = await listGalleryPhotos(galleryId);
+  const rows = (await sql()`
+    select f.photo_id from gallery_favorites f join gallery_photos p on p.id = f.photo_id
+    where f.visitor_id = ${visitorId} and p.gallery_id = ${galleryId}
+  `) as { photo_id: string }[];
+  const mine = new Set(rows.map((r) => r.photo_id));
+  return photos.filter((p) => mine.has(p.id)).map((p) => p.id);
+}
+
+export async function recordPicks(galleryId: string, visitorId: string, photoIds: string[]): Promise<void> {
+  await sql()`insert into gallery_picks (gallery_id, visitor_id, photo_ids) values (${galleryId}, ${visitorId}, ${photoIds})`;
+}
+
+/** Picks this visitor sent in the last hour (limit: 3). */
+export async function recentPicksCount(visitorId: string): Promise<number> {
+  const rows = (await sql()`
+    select count(*)::int as n from gallery_picks
+    where visitor_id = ${visitorId} and created_at > now() - interval '1 hour'
+  `) as { n: number }[];
+  return rows[0]?.n ?? 0;
+}
+
 // ── Admin ───────────────────────────────────────────────────────────────
 
 export type GallerySummary = Gallery & {
@@ -444,7 +470,16 @@ export async function adminGallerySummaries(): Promise<GallerySummary[]> {
   }));
 }
 
-export type AdminVisitor = { id: string; name: string | null; favorites: number; comments: number; lastSeenAt: string };
+export type AdminVisitor = {
+  id: string;
+  name: string | null;
+  favorites: number;
+  comments: number;
+  lastSeenAt: string;
+  /** Last time they sent their picks, and how many photos it had. */
+  picksSentAt: string | null;
+  picksCount: number | null;
+};
 export type AdminComment = { id: string; photoId: string; name: string; body: string; createdAt: string; source: string };
 
 export async function adminGalleryDetail(id: string) {
@@ -456,10 +491,22 @@ export async function adminGalleryDetail(id: string) {
     sql()`
       select v.id, v.name, v.last_seen_at,
         (select count(*)::int from gallery_favorites f where f.visitor_id = v.id) as favorites,
-        (select count(*)::int from comments c where c.visitor_id = v.id) as comments
+        (select count(*)::int from comments c where c.visitor_id = v.id) as comments,
+        (select max(k.created_at) from gallery_picks k where k.visitor_id = v.id) as picks_sent_at,
+        (select cardinality(k.photo_ids) from gallery_picks k where k.visitor_id = v.id order by k.created_at desc limit 1) as picks_count
       from gallery_visitors v where v.gallery_id = ${id}
       order by v.last_seen_at desc
-    ` as unknown as Promise<{ id: string; name: string | null; last_seen_at: string | Date; favorites: number; comments: number }[]>,
+    ` as unknown as Promise<
+      {
+        id: string;
+        name: string | null;
+        last_seen_at: string | Date;
+        favorites: number;
+        comments: number;
+        picks_sent_at: string | Date | null;
+        picks_count: number | null;
+      }[]
+    >,
     sql()`
       select c.id, c.photo_id, c.name, c.body, c.created_at, c.source
       from comments c join gallery_photos p on p.id = c.photo_id
@@ -478,6 +525,8 @@ export async function adminGalleryDetail(id: string) {
         favorites: v.favorites,
         comments: v.comments,
         lastSeenAt: new Date(v.last_seen_at).toISOString(),
+        picksSentAt: v.picks_sent_at ? new Date(v.picks_sent_at).toISOString() : null,
+        picksCount: v.picks_count,
       }),
     ),
     comments: comments.map(

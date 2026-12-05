@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
 
 /*
  * Client state for one shared gallery: favorites (counts, this visitor's
@@ -21,7 +21,8 @@ type Ctx = {
   saveName: (name: string | null) => Promise<void>;
   /** Ask for a name once, after a first heart or comment, unless dismissed. */
   maybeAskName: () => void;
-  openNamePrompt: () => void;
+  /** Opens the name prompt; `onSaved` runs once if the visitor saves a name (not if they dismiss it). */
+  openNamePrompt: (onSaved?: () => void) => void;
   namePromptOpen: boolean;
   closeNamePrompt: (dismiss: boolean) => void;
   /** All photos, or only this visitor's favorites (toolbar and grid share it). */
@@ -58,6 +59,7 @@ export function GalleryStateProvider({
   const [visitorName, setVisitorName] = useState(initialName);
   const [namePromptOpen, setNamePromptOpen] = useState(false);
   const [filter, setFilter] = useState<"all" | "mine">("all");
+  const afterNameSaved = useRef<(() => void) | null>(null);
 
   const toggleFavorite = useCallback(
     async (photoId: string) => {
@@ -120,6 +122,9 @@ export function GalleryStateProvider({
   const closeNamePrompt = useCallback(
     (dismiss: boolean) => {
       setNamePromptOpen(false);
+      const next = afterNameSaved.current;
+      afterNameSaved.current = null;
+      if (!dismiss) next?.();
       if (dismiss) {
         try {
           window.localStorage.setItem(dismissKey(slug), "1");
@@ -139,7 +144,10 @@ export function GalleryStateProvider({
       toggleFavorite,
       saveName,
       maybeAskName,
-      openNamePrompt: () => setNamePromptOpen(true),
+      openNamePrompt: (onSaved?: () => void) => {
+        afterNameSaved.current = onSaved ?? null;
+        setNamePromptOpen(true);
+      },
       namePromptOpen,
       closeNamePrompt,
       filter,

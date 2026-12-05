@@ -63,7 +63,7 @@ export function GalleryToolbar({ title, total }: { title: string; total: number 
         >
           <span aria-live="polite">{copied ? "Link copied" : "Copy link"}</span>
         </button>
-        <button type="button" onClick={openNamePrompt} className="text-ink-3 hover:text-ink">
+        <button type="button" onClick={() => openNamePrompt()} className="text-ink-3 hover:text-ink">
           {visitorName ? (
             <>
               <span className="normal-case text-ink">{visitorName}</span> · Change
