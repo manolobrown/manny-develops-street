@@ -49,15 +49,21 @@ export function GalleryGrid({ photos }: { photos: GridPhoto[] }) {
         </p>
       )}
 
-      <ol className="m-0 list-none columns-1 gap-6 p-0 sm:columns-2 lg:columns-3">
+      {/*
+        Justified rows: photos run left to right in order, and each row fills
+        the width. A tile grows in proportion to its aspect ratio, so every
+        photo in a row ends up the same height and nothing is cropped.
+      */}
+      <ol className="m-0 flex list-none flex-wrap gap-x-4 gap-y-8 p-0 [--row:220px] sm:[--row:260px] lg:[--row:300px]">
         {shown.map((p) => {
           const names = showNames ? favorites[p.id]?.names : undefined;
+          const ratio = p.width / p.height;
           return (
-            <li key={p.id} className="mb-8 break-inside-avoid">
+            <li key={p.id} className="min-w-0" style={{ flex: `${ratio} 1 calc(var(--row) * ${ratio})` }}>
               <Link href={`/g/${slug}/${p.id}`} className="group block">
                 <Photo
                   photo={p}
-                  sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"
+                  sizes="(min-width: 1024px) 40vw, (min-width: 640px) 60vw, 100vw"
                   className="w-full transition-opacity duration-[260ms] group-hover:opacity-90"
                 />
               </Link>
@@ -74,6 +80,8 @@ export function GalleryGrid({ photos }: { photos: GridPhoto[] }) {
             </li>
           );
         })}
+        {/* Keeps the last row from stretching a few photos across the whole width. */}
+        <li aria-hidden className="h-0" style={{ flex: "1000 1 0px" }} />
       </ol>
     </section>
   );

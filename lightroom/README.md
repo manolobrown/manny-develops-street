@@ -64,7 +64,7 @@ What you see:
 | City, Country | Place |
 | Capture date | Year |
 
-The image is a sRGB JPEG, at most 2560 px on the long edge, quality at most 90. It keeps copyright metadata only, so **no GPS or location data**. The site rejects files over 4.4 MB; lower the quality in the service settings if that happens.
+The image is a sRGB JPEG, 2560 px on the long edge (smaller originals aren't enlarged), quality at most 90. The plugin sets this size itself, whatever the service's Image Sizing says. It keeps copyright metadata only, so **no GPS or location data**. The site rejects files over 4.4 MB; lower the quality in the service settings if that happens.
 
 ## Edit, remove
 

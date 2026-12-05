@@ -40,7 +40,8 @@ type Props = {
   filmstripLabel?: string;
 };
 
-const VIEW_SIZES = "(min-width: 1024px) 80vw, 100vw";
+// The photo fills the stage (full width on every screen), so ask for full-width sources.
+const VIEW_SIZES = "100vw";
 const EASE = "cubic-bezier(0.2, 0.6, 0.2, 1)";
 const ZOOM_MS = 420;
 const FADE_MS = 200;
@@ -350,7 +351,16 @@ export function Viewer({
   }, [index]);
 
   const meta = [photo.label, photo.place, photo.year].filter(Boolean).join(" · ");
-  const imgClass = "h-auto max-h-full w-auto max-w-full object-contain";
+  /**
+   * Fill the stage as far as the photo's aspect ratio allows: as wide as the
+   * slot, unless that would be taller than the slot (container query units
+   * on the slot). The element's box is exactly the visible photo, which the
+   * zoom-in/out animations measure. Small files are scaled up to fit.
+   */
+  const fitStyle = (p: ViewerPhoto) => ({
+    width: `min(100cqw, calc(100cqh * ${p.width / p.height}))`,
+    height: "auto",
+  });
 
   return (
     <div
@@ -401,7 +411,7 @@ export function Viewer({
               slotEls.current[k] = el;
             }}
             aria-hidden={slot?.photo.src !== photo.src || undefined}
-            className="col-start-1 row-start-1 flex min-h-0 items-center justify-center [will-change:opacity]"
+            className="col-start-1 row-start-1 flex min-h-0 items-center justify-center [container-type:size] [will-change:opacity]"
           >
             {slot && (
               <Image
@@ -435,7 +445,8 @@ export function Viewer({
                       crossfadeTo(k, slot.photo);
                     });
                 }}
-                className={imgClass}
+                className="block"
+                style={fitStyle(slot.photo)}
               />
             )}
           </div>
