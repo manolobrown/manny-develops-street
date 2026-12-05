@@ -23,6 +23,7 @@ export async function GET(request: Request, ctx: RouteContext<"/api/g/[slug]/dow
   if (set !== "all" && set !== "favorites") return NextResponse.json({ error: "bad_set" }, { status: 400 });
 
   let photos = await listGalleryPhotos(gallery.id);
+  const total = photos.length;
   if (set === "favorites") {
     const mine = new Set(visitorId ? await visitorFavoriteIds(gallery.id, visitorId) : []);
     photos = photos.filter((p) => mine.has(p.id));
@@ -33,7 +34,7 @@ export async function GET(request: Request, ctx: RouteContext<"/api/g/[slug]/dow
     for (const p of photos) {
       const res = await fetch(p.src);
       if (!res.ok || !res.body) throw new Error(`Couldn't fetch photo ${p.id} (${res.status})`);
-      yield { input: res, name: downloadName(gallery.title, p.position), lastModified: new Date() };
+      yield { input: res, name: downloadName(gallery.title, p.position, total), lastModified: new Date() };
     }
   }
 

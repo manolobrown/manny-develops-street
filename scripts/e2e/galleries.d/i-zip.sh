@@ -26,3 +26,4 @@ expect "unknown set → 400" 400 "$(code -b "$JZ" "$BASE/api/g/$ZS/download?set=
 
 G=$(new_gallery '{"title":"E2E Zip Locked","allowDownloads":true,"password":"zz"}')
 expect "zip of a locked gallery without the password → 401" 401 "$(code "$BASE/api/g/$(echo "$G" | jq -r .slug)/download?set=all")"
+expect_match "toolbar offers the download menu when downloads are on" 'aria-haspopup="menu"' "$(curl -s -b "$JZ" "$BASE/g/$ZS")"

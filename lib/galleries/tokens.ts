@@ -124,9 +124,13 @@ function titleSlug(title: string): string {
     .replace(/^-+|-+$/g, "");
 }
 
-/** "Smith Family — June", 3 → "smith-family-june-03.jpg" */
-export function downloadName(title: string, position: number): string {
-  return `${titleSlug(title) || "photo"}-${String(position).padStart(2, "0")}.jpg`;
+/**
+ * "Smith Family — June", 3 → "smith-family-june-03.jpg". Numbers are padded to
+ * the gallery's size (at least 2 digits) so files sort in order: 007 … 260.
+ */
+export function downloadName(title: string, position: number, total = 0): string {
+  const width = Math.max(2, String(total).length);
+  return `${titleSlug(title) || "photo"}-${String(position).padStart(width, "0")}.jpg`;
 }
 
 /** "Smith Family — June" → "smith-family-june.zip"; with a suffix → "smith-family-june-favorites.zip". */
