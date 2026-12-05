@@ -1,4 +1,4 @@
-import { galleryById, insertGalleryPhoto } from "@/lib/galleries/db";
+import { galleryById, insertGalleryPhoto, setCover } from "@/lib/galleries/db";
 import { parsePhotoFields, photoUrl } from "@/lib/galleries/lr";
 import { formFields, imageInfo, jsonError, readImageUpload, removeImage, requireToken, storeImage } from "@/lib/lr";
 import { randomToken } from "@/lib/galleries/tokens";
@@ -19,15 +19,17 @@ export async function POST(request: Request, ctx: RouteContext<"/api/lr/gallerie
 
   // Blob paths use the gallery id and a random name, never the secret slug.
   const blob = await storeImage(`galleries/${gallery.id}`, randomToken(10), upload.file);
+  const { cover, ...photoFields } = fields;
   try {
     const id = await insertGalleryPhoto(gallery.id, {
-      ...fields,
+      ...photoFields,
       src: blob.url,
       pathname: blob.pathname,
       width: info.width,
       height: info.height,
       blurDataURL: info.blurDataURL,
     });
+    if (cover !== undefined) await setCover(gallery.id, id, cover);
     return Response.json({ id, url: photoUrl(gallery.slug, id), src: blob.url }, { status: 201 });
   } catch (err) {
     await removeImage(blob.pathname);

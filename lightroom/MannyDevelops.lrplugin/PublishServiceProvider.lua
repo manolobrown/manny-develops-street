@@ -436,11 +436,23 @@ end
 
 -- Changes to these fields mark photos as "Modified Photos to Re-Publish".
 function provider.metadataThatTriggersRepublish(publishSettings)
-  return { default = false, title = true, caption = true, location = true, dateCreated = true }
+  -- keywords: so adding or removing the "cover" keyword updates the gallery cover.
+  return { default = false, title = true, caption = true, location = true, dateCreated = true, keywords = true }
 end
 
 local function nonEmpty(s)
   return s ~= nil and s ~= '' and s or nil
+end
+
+--- True if the photo has the keyword "cover" (any case): it becomes the gallery's
+--- cover, used for link previews. Exports carry copyright metadata only, so the
+--- keyword never ends up in the published file.
+local function isCover(photo)
+  local tags = photo:getFormattedMetadata('keywordTags') or ''
+  for tag in tags:gmatch('[^,]+') do
+    if tag:match('^%s*(.-)%s*$'):lower() == 'cover' then return true end
+  end
+  return false
 end
 
 local function photoFields(photo, series)
@@ -464,6 +476,7 @@ local function photoFields(photo, series)
     place = table.concat(placeParts, ', '),
     year = year or '',
     capturedAt = capturedAt or '',
+    cover = isCover(photo) and '1' or '0',
   }
 end
 

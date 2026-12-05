@@ -44,7 +44,7 @@ return function(provider, settings, publish, fakeCollection, check, f, curl, shq
   local pc = fakeCollection(cs, 'Harness Family')
   local photos = publish(pc, {
     { file = jpeg1, meta = { title = 'Gallery one', time = 771638400 } },
-    { file = jpeg2, meta = { title = 'Gallery two', time = 771638500 } },
+    { file = jpeg2, meta = { title = 'Gallery two', time = 771638500, keywordTags = 'family, Cover, 2026' } },
   })
   check(pc.remoteId and pc.remoteId:match('^[0-9a-f%-]+$') ~= nil, 'gallery publish records the collection remote id')
   check(pc.remoteUrl and pc.remoteUrl:find('/g/[A-Za-z0-9]+$') ~= nil, 'gallery publish records the gallery URL: ' .. tostring(pc.remoteUrl))
@@ -57,6 +57,8 @@ return function(provider, settings, publish, fakeCollection, check, f, curl, shq
 
   local st, g = api(auth .. ' ' .. shquote(baseUrl .. '/api/lr/galleries/' .. gid))
   check(st == 200 and g.title == 'Harness Family' and g.allowDownloads == true and g.hasPassword == true, 'gallery settings reached the site')
+  check(g.coverPhotoId == p2, 'the photo with the keyword "cover" becomes the gallery cover: ' .. tostring(g.coverPhotoId))
+  check(provider.metadataThatTriggersRepublish(settings).keywords == true, 'adding or removing a keyword marks the photo for republish')
 
   local re = publish(pc, { { file = jpeg2, remoteId = p1, meta = { title = 'Gallery one, edited' } } })[1]
   check(re.failed == nil and re.recordedId == p1, 'gallery republish keeps the photo id')

@@ -1,4 +1,4 @@
-import { deleteGalleryPhoto, galleryById, galleryPhoto, replaceGalleryPhoto } from "@/lib/galleries/db";
+import { deleteGalleryPhoto, galleryById, galleryPhoto, replaceGalleryPhoto, setCover } from "@/lib/galleries/db";
 import { parsePhotoFields, photoUrl } from "@/lib/galleries/lr";
 import { randomToken } from "@/lib/galleries/tokens";
 import { formFields, imageInfo, jsonError, readImageUpload, removeImage, requireToken, storeImage } from "@/lib/lr";
@@ -32,8 +32,9 @@ export async function POST(request: Request, ctx: Ctx) {
   if (!info) return jsonError("bad_image", 400, "The upload isn't a readable JPEG.");
 
   const blob = await storeImage(`galleries/${gallery.id}`, randomToken(10), upload.file);
+  const { cover, ...photoFields } = fields;
   const previous = await replaceGalleryPhoto(photoId, {
-    ...fields,
+    ...photoFields,
     src: blob.url,
     pathname: blob.pathname,
     width: info.width,
@@ -41,6 +42,7 @@ export async function POST(request: Request, ctx: Ctx) {
     blurDataURL: info.blurDataURL,
   });
   if (previous) await removeImage(previous);
+  if (cover !== undefined) await setCover(gallery.id, photoId, cover);
   return Response.json({ id: photoId, url: photoUrl(gallery.slug, photoId), src: blob.url });
 }
 

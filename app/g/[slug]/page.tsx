@@ -12,8 +12,10 @@ import { galleryMetadata } from "@/lib/galleries/metadata";
 export async function generateMetadata(props: PageProps<"/g/[slug]">): Promise<Metadata> {
   const gallery = await galleryBySlug((await props.params).slug);
   if (!gallery) return { title: "Not found" };
-  const first = gallery.hasPassword ? undefined : (await listGalleryPhotos(gallery.id))[0];
-  return galleryMetadata(gallery, first);
+  if (gallery.hasPassword) return galleryMetadata(gallery, undefined);
+  const photos = await listGalleryPhotos(gallery.id);
+  // The cover chosen in Lightroom (keyword "cover"), else the first photo.
+  return galleryMetadata(gallery, photos.find((p) => p.id === gallery.coverPhotoId) ?? photos[0]);
 }
 
 export default async function GalleryPage(props: PageProps<"/g/[slug]">) {

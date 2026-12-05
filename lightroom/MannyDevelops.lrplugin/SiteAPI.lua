@@ -155,7 +155,7 @@ end
 --- Publishes (remoteId nil) or republishes a photo in a gallery. Returns { id, url, src }.
 function SiteAPI.uploadGalleryPhoto(settings, galleryId, remoteId, filePath, fields)
   local path = remoteId and ('/api/lr/gallery-photos/' .. remoteId) or ('/api/lr/galleries/' .. galleryId .. '/photos')
-  return postImage(settings, path, filePath, fields, { 'alt', 'caption', 'place', 'year', 'capturedAt' },
+  return postImage(settings, path, filePath, fields, { 'alt', 'caption', 'place', 'year', 'capturedAt', 'cover' },
     remoteId and 'Republishing a gallery photo' or 'Publishing to the gallery')
 end
 
