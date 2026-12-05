@@ -40,6 +40,25 @@ type Props = {
   filmstripLabel?: string;
   /** Double-tap (touch) or double-click on the photo, e.g. to favorite it. */
   onPhotoDoubleTap?: (photo: ViewerPhoto) => void;
+
+  // ── Gallery layout (all optional; the portfolio uses none of them) ──
+  /** Icon actions in the top bar (from md up), in place of the title link. */
+  topActions?: (photo: ViewerPhoto) => ReactNode;
+  /** Large-target action bar under the photo on phones (below md). */
+  bottomBar?: (photo: ViewerPhoto) => ReactNode;
+  /** false: the strip under the photo shows only its details (actions live elsewhere). */
+  stripActions?: boolean;
+  /** A panel beside the stage from lg up (e.g. comments); it's responsible for its own phone layout. */
+  sidePanel?: ReactNode;
+  sidePanelOpen?: boolean;
+  /** Render only this many thumbnails either side of the current one (long galleries). */
+  filmstripWindow?: number;
+  /** Hide the filmstrip on phones, where swiping steps. */
+  filmstripHiddenOnPhones?: boolean;
+  /** Called whenever the viewer moves to another frame (arrows, swipe, filmstrip, slideshow). */
+  onStep?: (photo: ViewerPhoto) => void;
+  /** Slideshow: steps every intervalMs while playing; chrome fades out when idle; Space toggles. */
+  autoplay?: { playing: boolean; onToggle: () => void; intervalMs?: number };
 };
 
 // The photo fills the stage (full width on every screen), so ask for full-width sources.
@@ -86,6 +105,15 @@ export function Viewer({
   extraControls,
   filmstripLabel = "Frames in this series",
   onPhotoDoubleTap,
+  topActions,
+  bottomBar,
+  stripActions = true,
+  sidePanel,
+  sidePanelOpen = false,
+  filmstripWindow,
+  filmstripHiddenOnPhones = false,
+  onStep,
+  autoplay,
 }: Props) {
   const router = useRouter();
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -213,10 +241,11 @@ export function Viewer({
         return n;
       });
       setIndex(i);
+      onStep?.(p);
       window.history.replaceState(null, "", `${basePath}/${p.id}`);
       document.title = `${p.label} · ${title} · Manuel Peña`;
     },
-    [finishFade, index, photos, basePath, title],
+    [finishFade, index, photos, basePath, title, onStep],
   );
 
   // ── Open: zoom out of the clicked tile, or fade up ────────────────────────
@@ -302,6 +331,41 @@ export function Viewer({
     };
   }, []);
 
+  // Slideshow: advance on a timer while playing (always to the frame after the current one).
+  const advance = useRef<() => void>(() => {});
+  useEffect(() => {
+    advance.current = () => step(nextIndex);
+  }, [step, nextIndex]);
+  const playing = autoplay?.playing ?? false;
+  const intervalMs = autoplay?.intervalMs ?? 5000;
+  useEffect(() => {
+    if (!playing) return;
+    const t = window.setInterval(() => advance.current(), intervalMs);
+    return () => window.clearInterval(t);
+  }, [playing, intervalMs]);
+
+  // While playing, the chrome fades away after 3s without pointer movement.
+  const [idle, setIdle] = useState(false);
+  useEffect(() => {
+    if (!playing) return;
+    let t = window.setTimeout(() => setIdle(true), 3000);
+    const wake = () => {
+      setIdle(false);
+      window.clearTimeout(t);
+      t = window.setTimeout(() => setIdle(true), 3000);
+    };
+    window.addEventListener("pointermove", wake);
+    window.addEventListener("pointerdown", wake);
+    window.addEventListener("keydown", wake);
+    return () => {
+      window.clearTimeout(t);
+      window.removeEventListener("pointermove", wake);
+      window.removeEventListener("pointerdown", wake);
+      window.removeEventListener("keydown", wake);
+      setIdle(false);
+    };
+  }, [playing]);
+
   // Keyboard: Esc closes, arrows step, Tab is trapped inside the dialog.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -312,6 +376,9 @@ export function Viewer({
       if (e.key === "Escape") {
         e.preventDefault();
         close();
+      } else if (e.key === " " && autoplay && !(e.target instanceof Element && e.target.closest("input, textarea, button, a"))) {
+        e.preventDefault();
+        autoplay.onToggle();
       } else if (e.key === "ArrowRight") {
         step(nextIndex);
       } else if (e.key === "ArrowLeft") {
@@ -334,7 +401,7 @@ export function Viewer({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [close, step, nextIndex, prevIndex]);
+  }, [close, step, nextIndex, prevIndex, autoplay]);
 
   // Warm the cache for the neighbours so stepping feels instant.
   useEffect(() => {
@@ -355,6 +422,10 @@ export function Viewer({
   }, [index]);
 
   const meta = [photo.label, photo.place, photo.year].filter(Boolean).join(" · ");
+  // Long galleries render only the thumbnails around the current frame.
+  const visibleThumbs = (
+    filmstripWindow ? photos.slice(Math.max(0, index - filmstripWindow), index + filmstripWindow + 1) : photos
+  ).map((p) => ({ p, i: photos.indexOf(p) }));
   /**
    * Fill the stage as far as the photo's aspect ratio allows: as wide as the
    * slot, unless that would be taller than the slot (container query units
@@ -373,7 +444,10 @@ export function Viewer({
       aria-modal="true"
       aria-label={`${title}, frame ${index + 1} of ${total}`}
       tabIndex={-1}
-      className="fixed inset-0 z-[100] grid grid-rows-[auto_1fr_auto_auto] text-white outline-none"
+      data-viewer-idle={playing && idle ? "true" : undefined}
+      className={`fixed inset-0 z-[100] grid grid-rows-[auto_1fr_auto_auto] text-white outline-none ${
+        sidePanel && sidePanelOpen ? "lg:grid-cols-[minmax(0,1fr)_400px]" : ""
+      }`}
       onTouchStart={(e) => {
         touchX.current = e.touches[0].clientX;
       }}
@@ -399,7 +473,7 @@ export function Viewer({
       {/* Top bar */}
       <div
         data-chrome
-        className="grid grid-cols-[1fr_auto_1fr] items-center px-4 py-3 font-mono text-[11px] uppercase tracking-[0.08em] text-white/70 md:px-6"
+        className="grid grid-cols-[1fr_auto_1fr] items-center px-4 py-3 font-mono text-[11px] uppercase tracking-[0.08em] text-white/70 md:px-6 lg:col-start-1"
       >
         <button
           type="button"
@@ -411,15 +485,21 @@ export function Viewer({
         <span aria-live="polite" className="tabular-nums">
           {pad(index + 1)} / {pad(total)}
         </span>
-        <Link href={basePath} className="hidden justify-self-end py-2 hover:text-white sm:inline">
-          {title}
-        </Link>
+        {topActions ? (
+          <div data-viewer-actions className="hidden items-center justify-self-end md:flex">
+            {topActions(photo)}
+          </div>
+        ) : (
+          <Link href={basePath} className="hidden justify-self-end py-2 hover:text-white sm:inline">
+            {title}
+          </Link>
+        )}
       </div>
 
       {/* Stage: two stacked slots; the next frame crossfades in over the current one */}
       <div
         data-viewer-stage
-        className="relative grid min-h-0 grid-cols-1 grid-rows-1 px-4 select-none md:px-20"
+        className="relative grid min-h-0 grid-cols-1 grid-rows-1 px-4 select-none md:px-20 lg:col-start-1"
         onDoubleClick={(e) => {
           if (onPhotoDoubleTap && !(e.target instanceof Element && e.target.closest("button, a"))) onPhotoDoubleTap(photo);
         }}
@@ -498,12 +578,13 @@ export function Viewer({
       {/* Contact-sheet strip */}
       <div
         data-chrome
-        className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 px-4 pt-3 font-mono text-[11px] uppercase tracking-[0.08em] text-white/60 md:px-6"
+        className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 px-4 pt-3 font-mono text-[11px] uppercase tracking-[0.08em] text-white/60 md:px-6 lg:col-start-1"
       >
         <span key={photo.src} className="text-white motion-safe:animate-[fade-in_var(--dur-base)_var(--ease-editorial)]">
           {meta}
         </span>
         {photo.caption && <span className="normal-case tracking-normal text-white/80">{photo.caption}</span>}
+        {stripActions && (
         <span className="ml-auto inline-flex items-baseline gap-6">
           {/* Keyed by frame so stepping resets them and loads the new frame's comments. */}
           {extraControls?.(photo)}
@@ -534,12 +615,23 @@ export function Viewer({
             </Link>
           )}
         </span>
+        )}
       </div>
 
+      {bottomBar && (
+        <div data-chrome data-viewer-bottom-bar className="flex items-stretch justify-around border-t border-white/10 px-2 md:hidden">
+          {bottomBar(photo)}
+        </div>
+      )}
+
       {/* Filmstrip */}
-      <nav data-chrome aria-label={filmstripLabel} className="overflow-x-auto px-4 pb-4 pt-3 md:px-6">
+      <nav
+        data-chrome
+        aria-label={filmstripLabel}
+        className={`overflow-x-auto px-4 pb-4 pt-3 md:px-6 lg:col-start-1 ${filmstripHiddenOnPhones ? "hidden md:block" : ""}`}
+      >
         <ol className="m-0 flex list-none gap-1.5 p-0">
-          {photos.map((p, i) => (
+          {visibleThumbs.map(({ p, i }) => (
             <li key={p.id} className="shrink-0">
               <button
                 type="button"
@@ -556,6 +648,8 @@ export function Viewer({
           ))}
         </ol>
       </nav>
+
+      {sidePanel && sidePanelOpen && <div className="lg:col-start-2 lg:row-span-5 lg:row-start-1 lg:min-h-0">{sidePanel}</div>}
     </div>
   );
 }

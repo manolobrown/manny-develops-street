@@ -125,7 +125,7 @@ export function ShareMenu({
             // Clipboard blocked: nothing else to offer.
           }
         }}
-        className="inline-flex items-center gap-2 text-white hover:text-white/70"
+        className="inline-flex items-center gap-2 uppercase text-white hover:text-white/70"
       >
         <span aria-hidden>↗</span> <span aria-live="polite">{copied ? "Link copied" : "Copy link"}</span>
       </button>

@@ -147,6 +147,9 @@ h1, h2, h3 { text-wrap: balance; }
 @keyframes fade-in  { from { opacity: 0; } to { opacity: 1; } }
 /* Shared galleries: the heart that pops over a photo after a double-tap favorite. */
 @keyframes heart-burst { 0% { opacity: 0; transform: translate(-50%, -50%) scale(0.6); } 25% { opacity: 1; transform: translate(-50%, -50%) scale(1.1); } 100% { opacity: 0; transform: translate(-50%, -50%) scale(1); } }
+/* Photo viewer slideshow: controls fade away while playing and the pointer is still. */
+[data-viewer-idle="true"] [data-chrome] { opacity: 0; pointer-events: none; transition: opacity 400ms var(--ease-editorial); }
+[data-viewer-idle="true"] { cursor: none; }
 @keyframes fade-out { from { opacity: 1; } to { opacity: 0; } }
 @keyframes rise-in  { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
 @keyframes sink-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(16px); } }
