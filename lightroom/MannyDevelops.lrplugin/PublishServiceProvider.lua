@@ -638,7 +638,10 @@ function provider.getCommentsFromPublishedCollection(publishSettings, arrayOfPho
   end
 end
 
---- Favorite counts on shared-gallery photos, shown as likes in the Comments panel.
+-- Label for the count Lightroom shows in the Comments panel.
+provider.titleForPhotoRating = 'Favorites'
+
+--- Favorite counts on shared-gallery photos, shown in the Comments panel.
 function provider.getRatingsFromPublishedCollection(publishSettings, arrayOfPhotoInfo, ratingCallback)
   local infos, ids = {}, {}
   for _, info in ipairs(arrayOfPhotoInfo) do
@@ -653,7 +656,7 @@ function provider.getRatingsFromPublishedCollection(publishSettings, arrayOfPhot
     local ok, counts = LrTasks.pcall(SiteAPI.getFavoriteCounts, publishSettings, batch)
     if not ok then return end
     for i = start, math.min(start + 49, #ids) do
-      ratingCallback { publishedPhoto = infos[i], ratingType = 'like', rating = counts[ids[i]] or 0 }
+      ratingCallback { publishedPhoto = infos[i], rating = counts[ids[i]] or 0 }
     end
   end
 end
