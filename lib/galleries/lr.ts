@@ -31,6 +31,7 @@ export function galleryResult(g: GalleryWithSecret) {
     allowDownloads: g.allowDownloads,
     showNames: g.showNames,
     hasPassword: g.hasPassword,
+    coverPhotoId: g.coverPhotoId,
   };
 }
 
@@ -45,13 +46,15 @@ const PhotoFields = z.object({
     .optional()
     .default("")
     .refine((v) => v === "" || !Number.isNaN(Date.parse(v)), "capturedAt must be an ISO date"),
+  /** "1": this photo is the gallery cover (keyword "cover" in Lightroom). "0": it isn't. Absent: unchanged. */
+  cover: z.enum(["0", "1"]).optional(),
 });
 
 /** Metadata fields of a gallery photo upload, minus the image itself. */
 export function parsePhotoFields(
   fields: Record<string, string>,
   fallbackAlt: string,
-): Omit<PhotoInput, "src" | "pathname" | "width" | "height" | "blurDataURL"> | string {
+): (Omit<PhotoInput, "src" | "pathname" | "width" | "height" | "blurDataURL"> & { cover?: boolean }) | string {
   const parsed = PhotoFields.safeParse(fields);
   if (!parsed.success) return parsed.error.issues.map((i) => `${i.path}: ${i.message}`).join("; ");
   const f = parsed.data;
@@ -61,6 +64,7 @@ export function parsePhotoFields(
     place: f.place || null,
     year: f.year || null,
     capturedAt: f.capturedAt ? new Date(f.capturedAt).toISOString() : null,
+    cover: f.cover === undefined ? undefined : f.cover === "1",
   };
 }
 

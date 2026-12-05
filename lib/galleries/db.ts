@@ -16,6 +16,8 @@ export type Gallery = {
   showNames: boolean;
   hasPassword: boolean;
   accessVersion: number;
+  /** Link-preview photo; null = use the first photo. */
+  coverPhotoId: string | null;
 };
 
 export type GalleryWithSecret = Gallery & { passwordHash: string | null };
@@ -48,6 +50,7 @@ type GalleryRow = {
   show_names: boolean;
   password_hash: string | null;
   access_version: number;
+  cover_photo_id: string | null;
 };
 
 const toGallery = (r: GalleryRow): GalleryWithSecret => ({
@@ -59,6 +62,7 @@ const toGallery = (r: GalleryRow): GalleryWithSecret => ({
   showNames: r.show_names,
   hasPassword: !!r.password_hash,
   accessVersion: r.access_version,
+  coverPhotoId: r.cover_photo_id ?? null,
   passwordHash: r.password_hash,
 });
 
@@ -253,6 +257,15 @@ export async function deleteGalleryPhoto(photoId: string): Promise<string | null
   }[];
   await sql()`delete from comments where photo_id = ${photoId}`;
   return rows[0]?.pathname ?? null;
+}
+
+/** Makes the photo its gallery's cover, or (isCover false) stops it being the cover. */
+export async function setCover(galleryId: string, photoId: string, isCover: boolean): Promise<void> {
+  if (isCover) {
+    await sql()`update galleries set cover_photo_id = ${photoId} where id = ${galleryId}`;
+  } else {
+    await sql()`update galleries set cover_photo_id = null where id = ${galleryId} and cover_photo_id = ${photoId}`;
+  }
 }
 
 // ── Visitors & favorites ────────────────────────────────────────────────

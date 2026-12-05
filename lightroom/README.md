@@ -38,6 +38,8 @@ In the collection settings (**Edit Collection…**):
 
 Changes to these settings reach the site when you save them, without republishing.
 
+**Cover photo:** add the keyword `cover` to one photo in the collection and publish. It becomes the photo shown when the gallery link is shared (galleries without a password only). Move the keyword to another photo and publish to change it; with no `cover` keyword, the first photo is used. The keyword isn't included in the published files.
+
 What visitors can do:
 - **Favorite:** tap ♡. They can add a name once; anyone who doesn't is shown as "Someone".
 - **Comment:** comments appear straight away, and you get an email for each one.
