@@ -24,6 +24,9 @@ type Ctx = {
   openNamePrompt: () => void;
   namePromptOpen: boolean;
   closeNamePrompt: (dismiss: boolean) => void;
+  /** All photos, or only this visitor's favorites (toolbar and grid share it). */
+  filter: "all" | "mine";
+  setFilter: (f: "all" | "mine") => void;
 };
 
 const GalleryContext = createContext<Ctx | null>(null);
@@ -54,6 +57,7 @@ export function GalleryStateProvider({
   const [favorites, setFavorites] = useState(initialFavorites);
   const [visitorName, setVisitorName] = useState(initialName);
   const [namePromptOpen, setNamePromptOpen] = useState(false);
+  const [filter, setFilter] = useState<"all" | "mine">("all");
 
   const toggleFavorite = useCallback(
     async (photoId: string) => {
@@ -138,8 +142,22 @@ export function GalleryStateProvider({
       openNamePrompt: () => setNamePromptOpen(true),
       namePromptOpen,
       closeNamePrompt,
+      filter,
+      setFilter,
     }),
-    [slug, showNames, allowDownloads, favorites, visitorName, toggleFavorite, saveName, maybeAskName, namePromptOpen, closeNamePrompt],
+    [
+      slug,
+      showNames,
+      allowDownloads,
+      favorites,
+      visitorName,
+      toggleFavorite,
+      saveName,
+      maybeAskName,
+      namePromptOpen,
+      closeNamePrompt,
+      filter,
+    ],
   );
 
   return <GalleryContext.Provider value={value}>{children}</GalleryContext.Provider>;
