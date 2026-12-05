@@ -54,8 +54,11 @@ function provider.updateExportSettings(settings)
   settings.LR_size_doNotEnlarge = true
   settings.LR_size_resizeType = 'longEdge'
   settings.LR_size_units = 'pixels'
-  if not settings.LR_size_maxHeight or settings.LR_size_maxHeight > maxEdge then settings.LR_size_maxHeight = maxEdge end
-  if not settings.LR_size_maxWidth or settings.LR_size_maxWidth > maxEdge then settings.LR_size_maxWidth = maxEdge end
+  -- Always 2560 px on the long edge (never upscaled): the site shows photos full
+  -- screen and offers them as downloads, so a smaller export setting (Lightroom
+  -- often defaults to 1000 px) would look soft.
+  settings.LR_size_maxHeight = maxEdge
+  settings.LR_size_maxWidth = maxEdge
 
   settings.LR_embeddedMetadataOption = 'copyrightOnly'
   settings.LR_minimizeEmbeddedMetadata = true
@@ -464,15 +467,39 @@ local function photoFields(photo, series)
   }
 end
 
+--- The gallery this collection's already-published photos live in, if any.
+--- Lightroom can lose (or never save) the collection's own gallery id, e.g. when
+--- a publish is interrupted; the photos still know where they are.
+local function galleryOfPublishedPhotos(settings, pc)
+  local ids = {}
+  for _, photo in ipairs(safe(function() return pc:getPublishedPhotos() end, {}) or {}) do
+    ids[#ids + 1] = safe(function() return photo:getRemoteId() end, nil)
+  end
+  local tried = 0
+  for _, id in ipairs(ids) do
+    if SiteAPI.isGalleryPhotoId(id) then
+      local ok, found = LrTasks.pcall(SiteAPI.getGalleryPhoto, settings, id)
+      if ok and found and found.galleryId then return found.galleryId end
+      tried = tried + 1
+      if tried >= 3 then return nil end -- deleted on the site; don't query every photo
+    end
+  end
+  return nil
+end
+
 --- Creates the gallery on the site, or updates it, from the collection settings.
---- Recreates it if it was deleted on the site.
+--- Prefers the gallery the collection's photos are already in; creates one only
+--- when there is none (first publish, or everything was deleted on the site).
 local function syncGallery(settings, pc, cs)
   local fields = galleryFields(cs, safe(function() return pc:getName() end, nil))
-  local galleryId = safe(function() return pc:getRemoteId() end, nil)
-  if galleryId then
-    local ok, result = LrTasks.pcall(SiteAPI.saveGallery, settings, galleryId, fields)
-    if ok then return result end
-    if not tostring(result):find("isn't on the site", 1, true) then error(result, 0) end
+  local recorded = safe(function() return pc:getRemoteId() end, nil)
+  local owner = galleryOfPublishedPhotos(settings, pc)
+  for _, galleryId in ipairs({ owner, recorded }) do
+    if galleryId then
+      local ok, result = LrTasks.pcall(SiteAPI.saveGallery, settings, galleryId, fields)
+      if ok then return result end
+      if not tostring(result):find("isn't on the site", 1, true) then error(result, 0) end
+    end
   end
   return SiteAPI.saveGallery(settings, nil, fields)
 end

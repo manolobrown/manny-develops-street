@@ -98,6 +98,9 @@ check(settings.apiTokenInput == '', 'typed token is cleared from settings after 
 local ex = { LR_jpeg_quality = 1.0, LR_size_maxHeight = 6000 }
 provider.updateExportSettings(ex)
 check(ex.LR_jpeg_quality == 0.9 and ex.LR_size_maxHeight == 2560 and ex.LR_removeLocationMetadata, 'export settings clamped')
+local small = { LR_size_maxHeight = 1000, LR_size_maxWidth = 1000 }
+provider.updateExportSettings(small)
+check(small.LR_size_maxHeight == 2560 and small.LR_size_maxWidth == 2560 and small.LR_size_doNotEnlarge, 'a 1000 px export setting is raised to 2560 px')
 
 -- Collection settings: series picked from the collection name.
 local cs = { type = 'series' }

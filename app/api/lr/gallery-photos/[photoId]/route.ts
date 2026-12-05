@@ -5,6 +5,16 @@ import { formFields, imageInfo, jsonError, readImageUpload, removeImage, require
 
 type Ctx = RouteContext<"/api/lr/gallery-photos/[photoId]">;
 
+/** Which gallery a photo is in (the plugin uses it to re-attach a collection to its gallery). */
+export async function GET(request: Request, ctx: Ctx) {
+  const denied = requireToken(request);
+  if (denied) return denied;
+  const photo = await galleryPhoto((await ctx.params).photoId);
+  if (!photo) return jsonError("not_found", 404, "That photo isn't on the site.");
+  const gallery = (await galleryById(photo.galleryId))!;
+  return Response.json({ id: photo.id, galleryId: gallery.id, url: photoUrl(gallery.slug, photo.id) });
+}
+
 /** Republish: replace a gallery photo's image and metadata (POST: LrHttp sends multipart only by POST). */
 export async function POST(request: Request, ctx: Ctx) {
   const denied = requireToken(request);

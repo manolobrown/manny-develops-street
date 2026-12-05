@@ -159,6 +159,11 @@ function SiteAPI.uploadGalleryPhoto(settings, galleryId, remoteId, filePath, fie
     remoteId and 'Republishing a gallery photo' or 'Publishing to the gallery')
 end
 
+--- { id, galleryId, url } for a published gallery photo.
+function SiteAPI.getGalleryPhoto(settings, remoteId)
+  return get(settings, '/api/lr/gallery-photos/' .. remoteId, 'Looking up a gallery photo')
+end
+
 function SiteAPI.deleteGalleryPhoto(settings, remoteId)
   return send(settings, 'DELETE', '/api/lr/gallery-photos/' .. remoteId, nil, 'Removing a gallery photo')
 end

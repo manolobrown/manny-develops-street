@@ -16,7 +16,8 @@ ADMIN_PW=$(envval ADMIN_PASSWORD)
 TMP=$(mktemp -d)
 AUTH="Authorization: Bearer $TOKEN"
 CREATED="$TMP/created-galleries"
-: > "$CREATED"
+ALL_CREATED="$TMP/all-created-galleries"   # never cleared: for the final leftover check
+: > "$CREATED"; : > "$ALL_CREATED"
 FAILED=0
 
 pass() { echo "  ok   $1"; }
@@ -56,7 +57,7 @@ trap cleanup EXIT
 new_gallery() { # json → prints response; records id for cleanup
   local r
   r=$(curl -s -H "$AUTH" -H 'Content-Type: application/json' -d "$1" "$BASE/api/lr/galleries")
-  echo "$r" | jq -r '.id // empty' >> "$CREATED"
+  echo "$r" | jq -r '.id // empty' | tee -a "$ALL_CREATED" >> "$CREATED"
   echo "$r"
 }
 upload() { # galleryId file extra-curl-args...
@@ -110,15 +111,19 @@ echo "Cleanup"
 delete_created
 LEFT=$(curl -s -H "$AUTH" "$BASE/api/lr/galleries/$GID" -o /dev/null -w '%{http_code}')
 expect "gallery gone after delete" 404 "$LEFT"
+# Only this run's galleries are checked: real galleries share the database and Blob store.
+IDS=$(tr '\n' ',' < "$ALL_CREATED")
 STATE=$(cd "$ROOT" && npx --no-install dotenv -e .env.local -- node --input-type=module -e '
   import { neon } from "@neondatabase/serverless";
   import { list } from "@vercel/blob";
+  const ids = process.argv[1].split(",").filter(Boolean);
   const sql = neon(process.env.DATABASE_URL);
-  const [g] = await sql`select count(*)::int n from galleries where title like ${"E2E %"}`;
-  const [p] = await sql`select count(*)::int n from gallery_photos p left join galleries g on g.id = p.gallery_id where g.id is null or g.title like ${"E2E %"}`;
-  const blobs = (await list({ prefix: "galleries/" })).blobs.length;
-  console.log(`${g.n}/${p.n}/${blobs}`);' 2>/dev/null)
-expect "no test galleries, photos or blobs left (galleries/photos/blobs)" "0/0/0" "$STATE"
+  const [g] = await sql`select count(*)::int n from galleries where id::text = any(${ids})`;
+  const [p] = await sql`select count(*)::int n from gallery_photos where gallery_id::text = any(${ids})`;
+  let blobs = 0;
+  for (const id of ids) blobs += (await list({ prefix: `galleries/${id}/` })).blobs.length;
+  console.log(`${g.n}/${p.n}/${blobs}`);' "$IDS" 2>/dev/null)
+expect "this run left no galleries, photos or blobs (galleries/photos/blobs)" "0/0/0" "$STATE"
 
 rm -rf "$TMP"; trap - EXIT
 if [ "$FAILED" = 0 ]; then echo "ALL GALLERY CHECKS PASSED"; else echo "SOME GALLERY CHECKS FAILED"; exit 1; fi
