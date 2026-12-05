@@ -114,14 +114,22 @@ export function readVisitor(secret: string, value: string | undefined, galleryId
 
 // ── Downloads ───────────────────────────────────────────────────────────
 
+/** "Smith Family — June" → "smith-family-june" ("" when nothing usable is left). */
+function titleSlug(title: string): string {
+  return title
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
 /** "Smith Family — June", 3 → "smith-family-june-03.jpg" */
 export function downloadName(title: string, position: number): string {
-  const slug =
-    title
-      .normalize("NFKD")
-      .replace(/[̀-ͯ]/g, "")
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "") || "photo";
-  return `${slug}-${String(position).padStart(2, "0")}.jpg`;
+  return `${titleSlug(title) || "photo"}-${String(position).padStart(2, "0")}.jpg`;
+}
+
+/** "Smith Family — June" → "smith-family-june.zip"; with a suffix → "smith-family-june-favorites.zip". */
+export function zipName(title: string, suffix?: string): string {
+  return `${[titleSlug(title) || "photos", suffix].filter(Boolean).join("-")}.zip`;
 }

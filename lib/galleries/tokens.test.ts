@@ -81,3 +81,10 @@ test("async password check matches the sync one", async () => {
   assert.equal(await verifyPasswordAsync("nope", stored), false);
   assert.equal(await verifyPasswordAsync("pw", "garbage"), false);
 });
+
+test("zip names are the slugged gallery title", async () => {
+  const { zipName } = await import("./tokens.ts");
+  assert.equal(zipName("E2E Zip Family"), "e2e-zip-family.zip");
+  assert.equal(zipName("Smith Family — June", "favorites"), "smith-family-june-favorites.zip");
+  assert.equal(zipName("!!!"), "photos.zip");
+});
