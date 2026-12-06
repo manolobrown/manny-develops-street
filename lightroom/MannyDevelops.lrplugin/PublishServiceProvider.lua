@@ -206,8 +206,13 @@ local function seriesForName(items, name)
   return ''
 end
 
+-- Must be LrTasks.pcall inside a task: Lightroom's catalog getters (getRemoteId,
+-- getPublishedPhotos…) yield, and Lua 5.1 can't yield inside a plain pcall, so a
+-- plain pcall here always failed and returned the fallback. That made every
+-- publish forget its gallery and create a new one.
 local function safe(fn, fallback)
-  local ok, result = pcall(fn)
+  local ok, result
+  if LrTasks.canYield() then ok, result = LrTasks.pcall(fn) else ok, result = pcall(fn) end
   if ok then return result end
   return fallback
 end

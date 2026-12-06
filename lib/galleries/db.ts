@@ -254,6 +254,25 @@ export async function replaceGalleryPhoto(photoId: string, p: PhotoInput): Promi
   return prev[0].pathname;
 }
 
+/**
+ * Moves a photo into another gallery (a republish from a collection now attached
+ * to that gallery). Its favorites and comments go with it; the old gallery
+ * forgets it as a cover.
+ */
+export async function moveGalleryPhoto(photoId: string, toGalleryId: string): Promise<void> {
+  const rows = (await sql()`select gallery_id from gallery_photos where id = ${photoId}`) as { gallery_id: string }[];
+  const from = rows[0]?.gallery_id;
+  if (!from || from === toGalleryId) return;
+  await sql()`update gallery_photos set gallery_id = ${toGalleryId}, updated_at = now() where id = ${photoId}`;
+  await sql()`
+    update galleries set
+      cover_photo_id = case when cover_photo_id = ${photoId} then null else cover_photo_id end,
+      cover_source = case when cover_photo_id = ${photoId} then null else cover_source end,
+      lr_cover_photo_id = case when lr_cover_photo_id = ${photoId} then null else lr_cover_photo_id end
+    where id = ${from}
+  `;
+}
+
 /** Deletes the photo, its favorites and its comments. Returns its Blob pathname, or null if already gone. */
 export async function deleteGalleryPhoto(photoId: string): Promise<string | null> {
   const rows = (await sql()`delete from gallery_photos where id = ${photoId} returning pathname`) as {

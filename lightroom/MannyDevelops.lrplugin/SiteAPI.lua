@@ -153,9 +153,14 @@ function SiteAPI.deleteGallery(settings, id)
 end
 
 --- Publishes (remoteId nil) or republishes a photo in a gallery. Returns { id, url, src }.
+--- A republish also sends the collection's gallery id, so a photo that ended up in
+--- another gallery (an earlier publish lost track of its gallery) moves back.
 function SiteAPI.uploadGalleryPhoto(settings, galleryId, remoteId, filePath, fields)
   local path = remoteId and ('/api/lr/gallery-photos/' .. remoteId) or ('/api/lr/galleries/' .. galleryId .. '/photos')
-  return postImage(settings, path, filePath, fields, { 'alt', 'caption', 'place', 'year', 'capturedAt', 'cover' },
+  local withGallery = {}
+  for k, v in pairs(fields) do withGallery[k] = v end
+  withGallery.galleryId = remoteId and galleryId or nil
+  return postImage(settings, path, filePath, withGallery, { 'alt', 'caption', 'place', 'year', 'capturedAt', 'cover', 'galleryId' },
     remoteId and 'Republishing a gallery photo' or 'Publishing to the gallery')
 end
 
