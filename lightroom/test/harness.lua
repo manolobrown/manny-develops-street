@@ -30,6 +30,29 @@ local function headerArgs(headers)
   return table.concat(out, ' ')
 end
 
+-- Lightroom's catalog getters yield, and Lua 5.1 (Lightroom's Lua) can't yield
+-- inside a plain pcall: the call fails ("Yielding is not allowed within a C or
+-- metamethod call"). Only LrTasks.pcall is safe. Reproduce that here, since the
+-- harness's own Lua allows it.
+local realPcall = pcall
+local plainPcallDepth = 0
+local function guardedPcall(fn, ...)
+  plainPcallDepth = plainPcallDepth + 1
+  local r = table.pack(realPcall(fn, ...))
+  plainPcallDepth = plainPcallDepth - 1
+  return table.unpack(r, 1, r.n)
+end
+local function lrTasksPcall(fn, ...)
+  local saved = plainPcallDepth
+  plainPcallDepth = 0
+  local r = table.pack(realPcall(fn, ...))
+  plainPcallDepth = saved
+  return table.unpack(r, 1, r.n)
+end
+function catalogYield()
+  if plainPcallDepth > 0 then error('Yielding is not allowed within a C or metamethod call', 2) end
+end
+
 local log = {}
 local stubs = {
   LrHttp = {
@@ -56,7 +79,7 @@ local stubs = {
   end)(),
   LrStringUtils = { trimWhitespace = function(s) return (s:gsub('^%s+', ''):gsub('%s+$', '')) end },
   LrTasks = {
-    pcall = pcall,
+    pcall = lrTasksPcall,
     startAsyncTask = function(fn) fn() end,
     canYield = function() return true end,
   },
@@ -73,6 +96,7 @@ local stubs = {
   LrMD5 = { digest = function(s) return s end },
 }
 _G.import = function(name) return assert(stubs[name], 'no stub for ' .. name) end
+_G.pcall = guardedPcall -- what the plugin sees: Lightroom's yield-unsafe pcall
 
 local provider = dofile(pluginDir .. '/PublishServiceProvider.lua')
 local check = function(cond, msg) if not cond then error('FAILED: ' .. msg, 2) end print('ok  ' .. msg) end
@@ -119,12 +143,13 @@ end
 function fakeCollection(cs, name)
   local pc = { cs = cs, name = name or 'Test collection', photos = {} }
   pc.getCollectionInfoSummary = function(self) return { collectionSettings = self.cs, name = self.name } end
-  pc.getRemoteId = function(self) return self.remoteId end
-  pc.getRemoteUrl = function(self) return self.remoteUrl end
+  pc.getRemoteId = function(self) catalogYield(); return self.remoteId end
+  pc.getRemoteUrl = function(self) catalogYield(); return self.remoteUrl end
   pc.getName = function(self) return self.name end
   pc.getPublishedPhotos = function(self)
+    catalogYield()
     local out = {}
-    for _, id in ipairs(self.photos) do out[#out + 1] = { getRemoteId = function() return id or nil end } end
+    for _, id in ipairs(self.photos) do out[#out + 1] = { getRemoteId = function() catalogYield(); return id or nil end } end
     return out
   end
   return pc

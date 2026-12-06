@@ -76,6 +76,18 @@ return function(provider, settings, publish, fakeCollection, check, f, curl, shq
   publish(stray, { { file = jpeg1, remoteId = p2, meta = { title = 'Gallery two, again' } } })
   check(stray.remoteId == gid, 'a collection pointing at the wrong gallery is pointed back at its photos\' gallery')
 
+  -- A photo that an earlier publish put in a duplicate gallery moves back into the
+  -- collection's gallery when it's republished.
+  local _, dup = api(auth .. " -H 'Content-Type: application/json' -d '{\"title\":\"Harness Family duplicate\"}' " .. shquote(baseUrl .. '/api/lr/galleries'))
+  local _, q = api(auth .. ' -F ' .. shquote('photo=@' .. jpeg1 .. ';type=image/jpeg') .. ' ' .. shquote(baseUrl .. '/api/lr/galleries/' .. dup.id .. '/photos'))
+  local split = fakeCollection(cs, 'Harness Family')
+  split.photos = { p1, q.id }
+  local moved = publish(split, { { file = jpeg2, remoteId = q.id, meta = { title = 'Strayed' } } })[1]
+  local _, where = api(auth .. ' ' .. shquote(baseUrl .. '/api/lr/gallery-photos/' .. q.id))
+  check(moved.failed == nil and moved.recordedId == q.id and where.galleryId == gid,
+    'republishing a photo stranded in a duplicate gallery moves it into the collection\'s gallery: ' .. tostring(where and where.galleryId))
+  api(auth .. ' -X DELETE ' .. shquote(baseUrl .. '/api/lr/galleries/' .. dup.id))
+
   -- Visitor gets in with pw1; publishing again (same password) keeps their access.
   local jar = os.tmpname()
   local unlock = curl('-c ' .. shquote(jar) .. " -H 'Content-Type: application/json' -d '{\"password\":\"pw1\"}' " .. shquote(baseUrl .. '/api/g/' .. slug .. '/unlock'))

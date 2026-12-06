@@ -1,4 +1,4 @@
-import { deleteGalleryPhoto, galleryById, galleryPhoto, replaceGalleryPhoto, reportLightroomCover } from "@/lib/galleries/db";
+import { deleteGalleryPhoto, galleryById, galleryPhoto, moveGalleryPhoto, replaceGalleryPhoto, reportLightroomCover } from "@/lib/galleries/db";
 import { parsePhotoFields, photoUrl } from "@/lib/galleries/lr";
 import { randomToken } from "@/lib/galleries/tokens";
 import { formFields, imageInfo, jsonError, readImageUpload, removeImage, requireToken, storeImage } from "@/lib/lr";
@@ -22,15 +22,26 @@ export async function POST(request: Request, ctx: Ctx) {
   const { photoId } = await ctx.params;
   const existing = await galleryPhoto(photoId);
   if (!existing) return jsonError("not_found", 404, `Photo ${photoId} isn't on the site any more.`);
-  const gallery = (await galleryById(existing.galleryId))!;
-
   const upload = await readImageUpload(request);
   if (upload instanceof Response) return upload;
+
+  // The collection's gallery, sent by the plugin: if the photo is in another one
+  // (an earlier publish lost track of its gallery), move it there.
+  const target = String(upload.form.get("galleryId") ?? "").trim();
+  let gallery = (await galleryById(existing.galleryId))!;
+  let moveTo: string | null = null;
+  if (target && target !== gallery.id) {
+    const to = /^[0-9a-f-]{36}$/i.test(target) ? await galleryById(target) : null;
+    if (!to) return jsonError("not_found", 404, "That gallery isn't on the site.");
+    gallery = to;
+    moveTo = to.id;
+  }
   const fields = parsePhotoFields(formFields(upload.form), gallery.title);
   if (typeof fields === "string") return jsonError("bad_request", 400, fields);
   const info = await imageInfo(upload.file);
   if (!info) return jsonError("bad_image", 400, "The upload isn't a readable JPEG.");
 
+  if (moveTo) await moveGalleryPhoto(photoId, moveTo);
   const blob = await storeImage(`galleries/${gallery.id}`, randomToken(10), upload.file);
   const { cover, ...photoFields } = fields;
   const previous = await replaceGalleryPhoto(photoId, {
