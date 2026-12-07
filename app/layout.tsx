@@ -3,9 +3,8 @@ import { Fraunces, Archivo, JetBrains_Mono } from "next/font/google";
 import { ThemeProvider } from "@/components/theme/ThemeProvider";
 import "./globals.css";
 import { SITE } from "@/lib/site";
-import { Analytics } from "@vercel/analytics/next";
-import { SpeedInsights } from "@vercel/speed-insights/next";
 import { ConsentedAnalytics } from "@/components/analytics/Analytics";
+import { VercelAnalytics, VercelSpeedInsights } from "@/components/analytics/VercelAnalytics";
 
 const fraunces = Fraunces({
   subsets: ["latin"],
@@ -56,9 +55,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           {children}
           <ConsentedAnalytics />
         </ThemeProvider>
-        {/* Both cookieless, so they need no consent. */}
-        <Analytics />
-        <SpeedInsights />
+        {/* Both cookieless, so they need no consent. Gallery URLs are redacted. */}
+        <VercelAnalytics />
+        <VercelSpeedInsights />
       </body>
     </html>
   );
