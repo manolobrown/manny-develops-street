@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { label } from "./ui";
 
-export type NavItem = { href: string; title: string; count?: number };
+export type NavItem = { href: string; title: string; count?: number; /** Red badge: something failed. */ alarm?: boolean };
 
 /**
  * Admin navigation. A fixed left rail on desktop; a scrolling strip across
@@ -36,7 +36,11 @@ export function Sidebar({ items }: { items: NavItem[] }) {
           >
             {item.title}
             {!!item.count && (
-              <span className={`${label} bg-dark px-1.5 py-px text-[10px] text-dark-fg tabular-nums`}>{item.count}</span>
+              <span
+                className={`${label} px-1.5 py-px text-[10px] tabular-nums ${item.alarm ? "bg-accent text-white" : "bg-dark text-dark-fg"}`}
+              >
+                {item.count}
+              </span>
             )}
           </Link>
         );

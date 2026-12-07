@@ -18,6 +18,7 @@ AUTH="Authorization: Bearer $TOKEN"
 CREATED="$TMP/created-galleries"
 ALL_CREATED="$TMP/all-created-galleries"   # never cleared: for the final leftover check
 : > "$CREATED"; : > "$ALL_CREATED"
+RUN_STARTED=$(date -u +%Y-%m-%dT%H:%M:%SZ)  # this run's Lightroom log rows are removed at the end
 FAILED=0
 
 pass() { echo "  ok   $1"; }
@@ -124,6 +125,20 @@ STATE=$(cd "$ROOT" && npx --no-install dotenv -e .env.local -- node --input-type
   for (const id of ids) blobs += (await list({ prefix: `galleries/${id}/` })).blobs.length;
   console.log(`${g.n}/${p.n}/${blobs}`);' "$IDS" 2>/dev/null)
 expect "this run left no galleries, photos or blobs (galleries/photos/blobs)" "0/0/0" "$STATE"
+
+# The run's calls were logged for /admin/lightroom (lib/lr-log.ts): take them out of the real log.
+# Since the run started: rows for its galleries, or for none / no-longer-existing ones.
+# A real publish meanwhile names a live gallery, so it stays.
+sleep 2
+LOGLEFT=$(cd "$ROOT" && npx --no-install dotenv -e .env.local -- node --input-type=module -e '
+  import { neon } from "@neondatabase/serverless";
+  const [ids, since] = [process.argv[1].split(",").filter(Boolean), process.argv[2]];
+  const sql = neon(process.env.DATABASE_URL);
+  await sql`delete from lr_events where at >= ${since} and (
+    gallery_id::text = any(${ids}) or gallery_id is null or not exists (select 1 from galleries g where g.id = gallery_id))`;
+  const [r] = await sql`select count(*)::int n from lr_events where gallery_id::text = any(${ids})`;
+  console.log(r.n);' "$IDS" "$RUN_STARTED" 2>/dev/null)
+expect "this run left nothing in the Lightroom log" 0 "$LOGLEFT"
 
 rm -rf "$TMP"; trap - EXIT
 if [ "$FAILED" = 0 ]; then echo "ALL GALLERY CHECKS PASSED"; else echo "SOME GALLERY CHECKS FAILED"; exit 1; fi
