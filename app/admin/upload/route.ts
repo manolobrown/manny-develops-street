@@ -1,3 +1,4 @@
+import { requireAdminApi } from "@/lib/admin/auth";
 import { handleUpload, type HandleUploadBody } from "@vercel/blob/client";
 import { STAGING_PREFIX } from "@/lib/admin/upload-rules";
 
@@ -6,9 +7,11 @@ import { STAGING_PREFIX } from "@/lib/admin/upload-rules";
  * Files go from the browser straight to Blob (no 4.5 MB function limit) into
  * a staging folder; finalizeUpload (app/admin/galleries/actions.ts) then
  * resizes them and files them in the gallery or series.
- * Behind the /admin Basic Auth in proxy.ts.
+ * Signed-in admins only (requireAdminApi).
  */
 export async function POST(request: Request) {
+  const denied = await requireAdminApi(request);
+  if (denied) return denied;
   const body = (await request.json()) as HandleUploadBody;
   try {
     const result = await handleUpload({

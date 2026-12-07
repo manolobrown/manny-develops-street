@@ -1,4 +1,4 @@
-import type { ActionResult } from "@/app/admin/galleries/actions";
+import type { ActionResult } from "@/app/admin/(console)/galleries/actions";
 import type { PhotoField } from "@/lib/admin/overrides";
 
 export type { ActionResult, PhotoField };

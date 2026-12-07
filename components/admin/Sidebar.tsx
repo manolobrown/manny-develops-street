@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { SignOutButton } from "./auth/SignOutButton";
 import { label } from "./ui";
 
 export type NavItem = { href: string; title: string; count?: number; /** Red badge: something failed. */ alarm?: boolean };
@@ -10,7 +11,7 @@ export type NavItem = { href: string; title: string; count?: number; /** Red bad
  * Admin navigation. A fixed left rail on desktop; a scrolling strip across
  * the top on small screens, so every section stays one tap away.
  */
-export function Sidebar({ items }: { items: NavItem[] }) {
+export function Sidebar({ items, email }: { items: NavItem[]; email: string }) {
   const pathname = usePathname();
   const active = (href: string) => (href === "/admin" ? pathname === "/admin" : pathname.startsWith(href));
 
@@ -46,14 +47,15 @@ export function Sidebar({ items }: { items: NavItem[] }) {
         );
       })}
 
-      <a
-        href="/"
-        target="_blank"
-        rel="noreferrer"
-        className={`${label} ml-auto shrink-0 px-3 text-ink-3 hover:text-ink md:mt-auto md:ml-0 md:px-6`}
-      >
-        View site ↗
-      </a>
+      <div className="ml-auto flex shrink-0 items-center gap-3 px-3 md:mt-auto md:ml-0 md:flex-col md:items-start md:gap-2 md:px-6">
+        <a href="/" target="_blank" rel="noreferrer" className={`${label} text-ink-3 hover:text-ink`}>
+          View site ↗
+        </a>
+        <span className="hidden max-w-full truncate text-[12px] text-ink-3 md:block" title={email}>
+          {email}
+        </span>
+        <SignOutButton className={`${label} text-ink-3 hover:text-ink`} />
+      </div>
     </nav>
   );
 }

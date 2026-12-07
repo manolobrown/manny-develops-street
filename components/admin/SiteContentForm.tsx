@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { useRef, useState, useTransition } from "react";
-import type { ActionResult } from "@/app/admin/galleries/actions";
+import type { ActionResult } from "@/app/admin/(console)/galleries/actions";
 import { LIMITS, type SiteContent } from "@/lib/site-content-defaults";
 import { useUploads } from "./photos/useUploads";
 import { btn, input, label } from "./ui";

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, useTransition } from "react";
-import type { ActionResult, GallerySettings } from "@/app/admin/galleries/actions";
+import type { ActionResult, GallerySettings } from "@/app/admin/(console)/galleries/actions";
 import type { GalleryField } from "@/lib/admin/overrides";
 import { Badge } from "./bits";
 import { btn, input, label } from "./ui";
