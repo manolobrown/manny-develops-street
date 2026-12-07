@@ -1,5 +1,16 @@
 import "server-only";
 import { sql } from "@/lib/db";
+import {
+  applyOverrides,
+  clearOverride,
+  GALLERY_FIELDS,
+  PHOTO_FIELDS,
+  readOverrides,
+  setOverrides,
+  type GalleryField,
+  type Overrides,
+  type PhotoField,
+} from "../admin/overrides.ts";
 import { hashPassword, newGalleryPhotoId, newGallerySlug, randomToken, verifyPassword } from "./tokens.ts";
 
 /*
@@ -20,6 +31,8 @@ export type Gallery = {
   coverPhotoId: string | null;
   /** Where the cover was chosen: the Lightroom keyword or the admin page. */
   coverSource: "lightroom" | "site" | null;
+  /** Fields changed in the admin, which a Lightroom publish won't overwrite. */
+  edited: GalleryField[];
 };
 
 export type GalleryWithSecret = Gallery & { passwordHash: string | null };
@@ -37,8 +50,12 @@ export type GalleryPhoto = {
   place?: string;
   year?: string;
   capturedAt?: string;
-  /** 1-based place in the gallery's order (capture time, then publish time). */
+  /** 1-based place in the gallery's order (admin order, then capture time, then publish time). */
   position: number;
+  /** Hidden in the admin: kept, but not shown on the shared gallery. */
+  hidden: boolean;
+  /** Fields changed in the admin, which a Lightroom republish won't overwrite. */
+  edited: PhotoField[];
 };
 
 export type FavoriteSummary = Record<string, { count: number; mine: boolean; names?: string[] }>;
@@ -54,21 +71,36 @@ type GalleryRow = {
   access_version: number;
   cover_photo_id: string | null;
   cover_source: "lightroom" | "site" | null;
+  overrides?: unknown;
 };
 
-const toGallery = (r: GalleryRow): GalleryWithSecret => ({
-  id: r.id,
-  slug: r.slug,
+/** The Lightroom-published values of the fields the admin can override. */
+const galleryBase = (r: GalleryRow) => ({
   title: r.title,
   description: r.description,
   allowDownloads: r.allow_downloads,
   showNames: r.show_names,
-  hasPassword: !!r.password_hash,
-  accessVersion: r.access_version,
-  coverPhotoId: r.cover_photo_id ?? null,
-  coverSource: r.cover_source ?? null,
-  passwordHash: r.password_hash,
 });
+
+const toGallery = (r: GalleryRow): GalleryWithSecret => {
+  const fields = GALLERY_FIELDS.filter((f) => f !== "password");
+  const { value, edited } = applyOverrides(galleryBase(r), r.overrides, fields);
+  const passwordSetHere = Object.hasOwn(readOverrides(r.overrides), "password");
+  return {
+    id: r.id,
+    slug: r.slug,
+    title: value.title,
+    description: value.description,
+    allowDownloads: value.allowDownloads,
+    showNames: value.showNames,
+    hasPassword: !!r.password_hash,
+    accessVersion: r.access_version,
+    coverPhotoId: r.cover_photo_id ?? null,
+    coverSource: r.cover_source ?? null,
+    edited: passwordSetHere ? [...edited, "password"] : edited,
+    passwordHash: r.password_hash,
+  };
+};
 
 /** The public shape: never includes the password hash. */
 export function publicGallery(g: GalleryWithSecret): Gallery {
@@ -118,7 +150,9 @@ export async function upsertGallery(input: GalleryInput): Promise<GalleryWithSec
   if (!current) return null;
   let hash = current.passwordHash;
   let bump = 0;
-  if (input.password === null && current.passwordHash) {
+  if (current.edited.includes("password")) {
+    // Set in the admin: Lightroom's password setting no longer applies.
+  } else if (input.password === null && current.passwordHash) {
     hash = null;
     bump = 1;
   } else if (typeof input.password === "string" && input.password !== "") {
@@ -177,41 +211,76 @@ type PhotoRow = {
   year: string | null;
   captured_at: string | Date | null;
   position: number;
+  overrides?: unknown;
+  hidden?: boolean;
 };
 
-const toPhoto = (r: PhotoRow): GalleryPhoto => ({
-  id: r.id,
-  galleryId: r.gallery_id,
-  src: r.src,
-  pathname: r.pathname,
-  width: r.width,
-  height: r.height,
-  blurDataURL: r.blur_data_url,
-  alt: r.alt,
-  caption: r.caption ?? undefined,
-  place: r.place ?? undefined,
-  year: r.year ?? undefined,
-  capturedAt: r.captured_at ? new Date(r.captured_at).toISOString() : undefined,
-  position: Number(r.position),
-});
+/** The Lightroom-published values of the fields the admin can override. */
+export type PhotoBase = { alt: string; caption: string | null; place: string | null; year: string | null };
+const photoBase = (r: PhotoRow): PhotoBase => ({ alt: r.alt, caption: r.caption, place: r.place, year: r.year });
 
-export async function listGalleryPhotos(galleryId: string): Promise<GalleryPhoto[]> {
+const toPhoto = (r: PhotoRow): GalleryPhoto => {
+  const { value, edited } = applyOverrides(photoBase(r), r.overrides, PHOTO_FIELDS);
+  return {
+    id: r.id,
+    galleryId: r.gallery_id,
+    src: r.src,
+    pathname: r.pathname,
+    width: r.width,
+    height: r.height,
+    blurDataURL: r.blur_data_url,
+    alt: value.alt ?? "",
+    caption: value.caption ?? undefined,
+    place: value.place ?? undefined,
+    year: value.year ?? undefined,
+    capturedAt: r.captured_at ? new Date(r.captured_at).toISOString() : undefined,
+    position: Number(r.position),
+    hidden: !!r.hidden,
+    edited,
+  };
+};
+
+/**
+ * A gallery's photos in order. Hidden photos are left out (and not numbered)
+ * unless includeHidden: the shared gallery never sees them, the admin does.
+ */
+export async function listGalleryPhotos(galleryId: string, { includeHidden = false } = {}): Promise<GalleryPhoto[]> {
   const rows = (await sql()`
-    select *, row_number() over (order by captured_at asc nulls last, published_at asc, id asc) as position
-    from gallery_photos where gallery_id = ${galleryId}
+    select *, row_number() over (
+      order by sort_order asc nulls last, captured_at asc nulls last, published_at asc, id asc
+    ) as position
+    from gallery_photos where gallery_id = ${galleryId} and (${includeHidden} or not hidden)
     order by position
   `) as PhotoRow[];
   return rows.map(toPhoto);
 }
 
-/** One photo with its position in its gallery. */
-export async function galleryPhoto(photoId: string): Promise<GalleryPhoto | null> {
+/** The admin's view of a gallery: every photo, with its Lightroom values for "Revert". */
+export async function adminGalleryPhotos(galleryId: string): Promise<(GalleryPhoto & { base: PhotoBase })[]> {
+  const rows = (await sql()`
+    select *, row_number() over (
+      order by sort_order asc nulls last, captured_at asc nulls last, published_at asc, id asc
+    ) as position
+    from gallery_photos where gallery_id = ${galleryId}
+    order by position
+  `) as PhotoRow[];
+  return rows.map((r) => ({ ...toPhoto(r), base: photoBase(r) }));
+}
+
+/**
+ * One photo with its position in its gallery. Hidden photos count as missing
+ * unless includeHidden (Lightroom's routes pass it: the photo still exists).
+ */
+export async function galleryPhoto(photoId: string, { includeHidden = false } = {}): Promise<GalleryPhoto | null> {
   if (!/^gp[A-Za-z0-9]{14}$/.test(photoId)) return null;
   const rows = (await sql()`
     select * from (
-      select *, row_number() over (partition by gallery_id order by captured_at asc nulls last, published_at asc, id asc) as position
+      select *, row_number() over (
+        partition by gallery_id order by sort_order asc nulls last, captured_at asc nulls last, published_at asc, id asc
+      ) as position
       from gallery_photos
       where gallery_id = (select gallery_id from gallery_photos where id = ${photoId})
+        and (${includeHidden} or not hidden)
     ) p where id = ${photoId}
   `) as PhotoRow[];
   return rows[0] ? toPhoto(rows[0]) : null;
@@ -263,7 +332,8 @@ export async function moveGalleryPhoto(photoId: string, toGalleryId: string): Pr
   const rows = (await sql()`select gallery_id from gallery_photos where id = ${photoId}`) as { gallery_id: string }[];
   const from = rows[0]?.gallery_id;
   if (!from || from === toGalleryId) return;
-  await sql()`update gallery_photos set gallery_id = ${toGalleryId}, updated_at = now() where id = ${photoId}`;
+  // Its place in the old gallery's manual order means nothing in the new one.
+  await sql()`update gallery_photos set gallery_id = ${toGalleryId}, sort_order = null, updated_at = now() where id = ${photoId}`;
   await sql()`
     update galleries set
       cover_photo_id = case when cover_photo_id = ${photoId} then null else cover_photo_id end,
@@ -402,13 +472,15 @@ export async function favoriteSummary(
   galleryId: string,
   visitorId: string | null,
   withNames: boolean,
+  /** The admin sees hidden photos' favorites too; visitors don't learn hidden photos exist. */
+  includeHidden = false,
 ): Promise<FavoriteSummary> {
   const rows = (await sql()`
     select p.id as photo_id, f.visitor_id, v.name
     from gallery_photos p
     left join gallery_favorites f on f.photo_id = p.id
     left join gallery_visitors v on v.id = f.visitor_id
-    where p.gallery_id = ${galleryId}
+    where p.gallery_id = ${galleryId} and (${includeHidden} or not p.hidden)
     order by f.created_at
   `) as { photo_id: string; visitor_id: string | null; name: string | null }[];
   const out: FavoriteSummary = {};
@@ -482,8 +554,9 @@ export async function adminGallerySummaries(): Promise<GallerySummary[]> {
     from galleries g
     left join lateral (
       select p.src, p.width, p.height, p.blur_data_url from gallery_photos p
-      where p.gallery_id = g.id
-      order by (p.id = g.cover_photo_id) desc nulls last, p.captured_at asc nulls last, p.published_at asc, p.id asc
+      where p.gallery_id = g.id and not p.hidden
+      order by (p.id = g.cover_photo_id) desc nulls last, p.sort_order asc nulls last, p.captured_at asc nulls last,
+        p.published_at asc, p.id asc
       limit 1
     ) c on true
     order by g.created_at desc
@@ -527,8 +600,8 @@ export async function adminGalleryDetail(id: string) {
   const gallery = await galleryById(id);
   if (!gallery) return null;
   const [photos, favorites, visitors, comments] = await Promise.all([
-    listGalleryPhotos(id),
-    favoriteSummary(id, null, true),
+    adminGalleryPhotos(id),
+    favoriteSummary(id, null, true, true),
     sql()`
       select v.id, v.name, v.last_seen_at,
         (select count(*)::int from gallery_favorites f where f.visitor_id = v.id) as favorites,
@@ -581,4 +654,100 @@ export async function adminGalleryDetail(id: string) {
       }),
     ),
   };
+}
+
+// ── Admin edits ─────────────────────────────────────────────────────────
+// Edits go in the overrides column (see lib/admin/overrides.ts); Lightroom keeps
+// writing the base columns. Callers check the ids' format first.
+
+const toJson = (o: Overrides) => JSON.stringify(o);
+
+/** Galleries (id and slug) that contain these photos: what to revalidate after a change. */
+export async function galleriesOfPhotos(photoIds: string[]): Promise<{ id: string; slug: string }[]> {
+  if (!photoIds.length) return [];
+  return (await sql()`
+    select distinct g.id, g.slug from gallery_photos p join galleries g on g.id = p.gallery_id
+    where p.id = any(${photoIds})
+  `) as { id: string; slug: string }[];
+}
+
+/** Saves edited fields of one photo; a field set back to its Lightroom value follows Lightroom again. */
+export async function savePhotoOverrides(photoId: string, changes: Partial<Record<PhotoField, string | null>>): Promise<boolean> {
+  const rows = (await sql()`select alt, caption, place, year, overrides from gallery_photos where id = ${photoId}`) as PhotoRow[];
+  if (!rows[0]) return false;
+  const next = setOverrides(rows[0].overrides, photoBase(rows[0]), changes, PHOTO_FIELDS);
+  await sql()`update gallery_photos set overrides = ${toJson(next)}::jsonb, updated_at = now() where id = ${photoId}`;
+  return true;
+}
+
+export async function revertPhotoOverride(photoId: string, field: PhotoField): Promise<boolean> {
+  const rows = (await sql()`select overrides from gallery_photos where id = ${photoId}`) as { overrides: unknown }[];
+  if (!rows[0]) return false;
+  await sql()`
+    update gallery_photos set overrides = ${toJson(clearOverride(rows[0].overrides, field))}::jsonb, updated_at = now()
+    where id = ${photoId}
+  `;
+  return true;
+}
+
+export async function setPhotosHidden(photoIds: string[], hidden: boolean): Promise<void> {
+  if (!photoIds.length) return;
+  await sql()`update gallery_photos set hidden = ${hidden}, updated_at = now() where id = any(${photoIds})`;
+}
+
+/**
+ * Saves the admin's order: photoIds in their new order. Photos of the gallery
+ * not in the list (published meanwhile) go after them, by capture time.
+ */
+export async function reorderGalleryPhotos(galleryId: string, photoIds: string[]): Promise<void> {
+  await sql()`
+    update gallery_photos p set sort_order = t.ord
+    from unnest(${photoIds}::text[]) with ordinality as t(id, ord)
+    where p.id = t.id and p.gallery_id = ${galleryId}
+  `;
+  await sql()`
+    update gallery_photos set sort_order = null
+    where gallery_id = ${galleryId} and not (id = any(${photoIds}))
+  `;
+}
+
+/** The fields the admin edits on a gallery, with their Lightroom values, for the settings form. */
+export async function galleryEditState(id: string) {
+  const rows = (await sql()`select * from galleries where id = ${id}`) as GalleryRow[];
+  if (!rows[0]) return null;
+  return { base: galleryBase(rows[0]), gallery: publicGallery(toGallery(rows[0])) };
+}
+
+type GalleryChanges = { title?: string; description?: string | null; allowDownloads?: boolean; showNames?: boolean };
+
+export async function saveGalleryOverrides(id: string, changes: GalleryChanges): Promise<boolean> {
+  const rows = (await sql()`select * from galleries where id = ${id}`) as GalleryRow[];
+  if (!rows[0]) return false;
+  const next = setOverrides(rows[0].overrides, galleryBase(rows[0]), changes, GALLERY_FIELDS);
+  await sql()`update galleries set overrides = ${toJson(next)}::jsonb, updated_at = now() where id = ${id}`;
+  return true;
+}
+
+/** "Revert to Lightroom". For the password, the current one stays until the next Lightroom publish sets it. */
+export async function revertGalleryOverride(id: string, field: GalleryField): Promise<boolean> {
+  const rows = (await sql()`select overrides from galleries where id = ${id}`) as { overrides: unknown }[];
+  if (!rows[0]) return false;
+  await sql()`update galleries set overrides = ${toJson(clearOverride(rows[0].overrides, field))}::jsonb where id = ${id}`;
+  return true;
+}
+
+/** Sets (or removes, with null) the password from the admin. Ends every visitor's access, like a change in Lightroom. */
+export async function setAdminPassword(id: string, password: string | null): Promise<boolean> {
+  const rows = (await sql()`select overrides from galleries where id = ${id}`) as { overrides: unknown }[];
+  if (!rows[0]) return false;
+  const next = { ...readOverrides(rows[0].overrides), password: true };
+  await sql()`
+    update galleries set
+      password_hash = ${password ? hashPassword(password) : null},
+      access_version = access_version + 1,
+      overrides = ${toJson(next)}::jsonb,
+      updated_at = now()
+    where id = ${id}
+  `;
+  return true;
 }

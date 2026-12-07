@@ -38,7 +38,7 @@ export async function POST(request: Request) {
   if (!parsed.success) return jsonError("bad_request", 400, "Expected { photoId, body }.");
   const { photoId, body } = parsed.data;
   if (GALLERY_PHOTO_ID.test(photoId)) {
-    if (!(await galleryPhoto(photoId))) return jsonError("not_found", 404, "That photo isn't on the site.");
+    if (!(await galleryPhoto(photoId, { includeHidden: true }))) return jsonError("not_found", 404, "That photo isn't on the site.");
     const c = await createGalleryComment({ photoId, visitorId: null, name: SITE_NAME, body, ipHash: null, source: "lightroom" });
     return Response.json({ ok: true, id: c.id }, { status: 201 });
   }
