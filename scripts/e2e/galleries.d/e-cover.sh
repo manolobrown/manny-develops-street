@@ -39,7 +39,8 @@ expect "use first photo clears the cover" "null/null" "$(cover)"
 expect "a photo from another gallery can't be the cover" 400 "$(site_cover "gpAAAAAAAAAAAAAA")"
 site_cover "$Y" >/dev/null
 A=$(curl -s -u "admin:$ADMIN_PW" "$BASE/admin/galleries/$RG")
-expect_match "admin page shows Make cover buttons" 'Make cover' "$A"
+# Make cover is in the selection bar (client-side); the grid marks the current cover.
+expect_match "admin photos tab marks the cover" '>Cover<' "$A"
 # Where the cover came from, and the way back to the first photo, are on the Settings tab.
 A=$(curl -s -u "admin:$ADMIN_PW" "$BASE/admin/galleries/$RG?tab=settings")
 expect_match "admin page marks the cover and says where it was chosen" 'chosen here' "$A"

@@ -1,15 +1,31 @@
 import type { Metadata } from "next";
 import Image from "next/image";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AdminPage, Section } from "@/components/admin/AdminPage";
-import { Badge, EmptyState, Notice } from "@/components/admin/bits";
+import { Notice } from "@/components/admin/bits";
 import { ConfirmButton } from "@/components/admin/ConfirmButton";
 import { Tabs } from "@/components/admin/Tabs";
 import { btn, input, label, plural, when } from "@/components/admin/ui";
-import { adminGalleryDetail, galleryById } from "@/lib/galleries/db";
+import { GallerySettingsForm } from "@/components/admin/GallerySettingsForm";
+import { PhotoManager } from "@/components/admin/photos/PhotoManager";
+import type { PhotoActions } from "@/components/admin/photos/types";
+import { adminGalleryDetail, adminGallerySummaries, galleryById, galleryEditState } from "@/lib/galleries/db";
 import { galleryUrl } from "@/lib/galleries/lr";
-import { deleteGalleryComment } from "../actions";
+import {
+  deleteGalleryComment,
+  deletePhotos,
+  finalizeGalleryUpload,
+  makeCover,
+  movePhotos,
+  newGalleryLink,
+  reorder,
+  revertGallerySetting,
+  revertPhotoField,
+  saveGallerySettings,
+  savePhoto,
+  setGalleryPassword,
+  setHidden,
+} from "../actions";
 import { CopyLink } from "../CopyLink";
 
 export async function generateMetadata(props: PageProps<"/admin/galleries/[id]">): Promise<Metadata> {
@@ -37,6 +53,22 @@ export default async function AdminGalleryPage(props: PageProps<"/admin/gallerie
   const cover = photos.find((p) => p.id === gallery.coverPhotoId);
   const base = `/admin/galleries/${gallery.id}`;
   const byId = new Map(photos.map((p) => [p.id, p]));
+  const [others, editState] = await Promise.all([
+    tab === "photos" ? adminGallerySummaries() : Promise.resolve([]),
+    tab === "settings" ? galleryEditState(gallery.id) : Promise.resolve(null),
+  ]);
+
+  // Server actions for the photo workspace, bound to this gallery where needed.
+  const photoActions: PhotoActions = {
+    save: savePhoto,
+    revert: revertPhotoField,
+    setHidden,
+    remove: deletePhotos,
+    reorder: reorder.bind(null, gallery.id),
+    move: movePhotos,
+    makeCover: makeCover.bind(null, gallery.id),
+    finalizeUpload: finalizeGalleryUpload.bind(null, gallery.id),
+  };
 
   return (
     <AdminPage
@@ -69,44 +101,30 @@ export default async function AdminGalleryPage(props: PageProps<"/admin/gallerie
         ]}
       />
 
-      {tab === "photos" &&
-        (photos.length === 0 ? (
-          <EmptyState title="No photos yet">Publish photos to this gallery from Lightroom.</EmptyState>
-        ) : (
-          <ul className="justified m-0 list-none p-0 [--gap:10px] [--row:220px]">
-            {photos.map((p) => {
-              const fav = favorites[p.id]?.count ?? 0;
-              const isCover = p.id === gallery.coverPhotoId;
-              return (
-                <li key={p.id} style={{ "--ar": p.width / p.height } as React.CSSProperties} className="group">
-                  <Image
-                    src={p.src}
-                    alt={p.alt}
-                    width={p.width}
-                    height={p.height}
-                    sizes="(min-width: 768px) 25vw, 50vw"
-                    placeholder="blur"
-                    blurDataURL={p.blurDataURL}
-                    className="h-auto w-full bg-bg-2"
-                  />
-                  <div className="pointer-events-none absolute inset-x-0 top-0 flex justify-between p-2">
-                    <span className={`${label} bg-black/60 px-1.5 py-px text-[10px] text-white`}>{pad(p.position)}</span>
-                    {isCover && <Badge tone="strong">Cover</Badge>}
-                  </div>
-                  <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 bg-gradient-to-t from-black/70 to-transparent p-2 pt-8 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
-                    <span className={`${label} text-white`}>♥ {fav}</span>
-                    {!isCover && (
-                      <form method="post" action={`${base}/cover`}>
-                        <input type="hidden" name="photoId" value={p.id} />
-                        <button className={`${label} bg-white px-2 py-1 text-[10px] text-black hover:bg-white/80`}>Make cover</button>
-                      </form>
-                    )}
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        ))}
+      {tab === "photos" && (
+        <PhotoManager
+          title={gallery.title}
+          coverId={gallery.coverPhotoId}
+          initialPhotoId={typeof search.photo === "string" ? search.photo : null}
+          moveTargets={others.filter((g) => g.id !== gallery.id).map((g) => ({ id: g.id, title: g.title }))}
+          actions={photoActions}
+          photos={photos.map((p) => ({
+            id: p.id,
+            src: p.src,
+            width: p.width,
+            height: p.height,
+            blurDataURL: p.blurDataURL,
+            alt: p.alt,
+            caption: p.caption,
+            place: p.place,
+            year: p.year,
+            hidden: p.hidden,
+            edited: p.edited,
+            base: p.base,
+            favorites: favorites[p.id]?.count ?? 0,
+          }))}
+        />
+      )}
 
       {tab === "activity" && (
         <div className="grid gap-12 xl:grid-cols-[1.3fr_1fr]">
@@ -196,13 +214,31 @@ export default async function AdminGalleryPage(props: PageProps<"/admin/gallerie
         </div>
       )}
 
-      {tab === "settings" && (
+      {tab === "settings" && editState && (
         <div className="max-w-2xl">
+          <GallerySettingsForm
+            values={{
+              title: gallery.title,
+              description: gallery.description ?? "",
+              allowDownloads: gallery.allowDownloads,
+              showNames: gallery.showNames,
+            }}
+            base={editState.base}
+            edited={gallery.edited}
+            hasPassword={gallery.hasPassword}
+            actions={{
+              save: saveGallerySettings.bind(null, gallery.id),
+              revert: revertGallerySetting.bind(null, gallery.id),
+              setPassword: setGalleryPassword.bind(null, gallery.id),
+              newLink: newGalleryLink.bind(null, gallery.id),
+            }}
+          />
+
           <Section title="Link preview cover">
             <p className="m-0 text-[14px] text-ink-2">
               {cover
                 ? `Photo ${pad(cover.position)}, ${gallery.coverSource === "site" ? "chosen here" : "from the “cover” keyword in Lightroom"}.`
-                : "The first photo. Hover a photo on the Photos tab and choose Make cover."}
+                : "The first photo. Select one photo on the Photos tab and choose Make cover."}
               {gallery.hasPassword && " This gallery has a password, so shared links show no photo."}
             </p>
             {cover && (
@@ -211,14 +247,6 @@ export default async function AdminGalleryPage(props: PageProps<"/admin/gallerie
                 <button className={btn("quiet")}>Use first photo</button>
               </form>
             )}
-          </Section>
-
-          <Section title="Sharing">
-            <p className="m-0 text-[14px] text-ink-2">
-              {gallery.hasPassword ? "Password protected" : "Anyone with the link"} · downloads{" "}
-              {gallery.allowDownloads ? "on" : "off"} · names {gallery.showNames ? "shown to" : "hidden from"} visitors. Change
-              these in Lightroom’s gallery settings.
-            </p>
           </Section>
 
           <section id="delete" className="mt-12 border border-accent/50 p-5">
@@ -242,11 +270,6 @@ export default async function AdminGalleryPage(props: PageProps<"/admin/gallerie
         </div>
       )}
 
-      {tab === "photos" && photos.length > 0 && (
-        <p className={`mt-6 ${label} text-ink-3`}>
-          Order follows capture time. <Link href={`${base}?tab=activity`} className="underline">See who favorited what →</Link>
-        </p>
-      )}
     </AdminPage>
   );
 }

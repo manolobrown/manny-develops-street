@@ -15,6 +15,7 @@ export default async function AdminLayout(props: LayoutProps<"/admin">) {
   const items: NavItem[] = [
     { href: "/admin", title: "Dashboard" },
     { href: "/admin/galleries", title: "Galleries" },
+    { href: "/admin/portfolio", title: "Portfolio" },
     { href: "/admin/comments", title: "Comments", count: pending },
   ];
 
