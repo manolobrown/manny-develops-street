@@ -5,7 +5,8 @@ import { JsonLd } from "@/components/seo/JsonLd";
 import { findSeries } from "@/content/series";
 import { photoHref } from "@/lib/photos";
 import { absoluteSrc, findPhotoLive, getAllPhotosLive, getSeriesPhotosLive } from "@/lib/photos-live";
-import { SITE, PERSON } from "@/lib/site";
+import { SITE } from "@/lib/site";
+import { getPerson } from "@/lib/site-content";
 
 // Frames published from Lightroom after a build render on first request,
 // and uploads revalidate these pages; the hour is a safety net.
@@ -40,6 +41,7 @@ export async function generateMetadata(props: PageProps<"/work/[slug]/[frame]">)
 }
 
 export default async function FramePage(props: PageProps<"/work/[slug]/[frame]">) {
+  const person = await getPerson();
   const { slug, frame } = await props.params;
   const series = findSeries(slug);
   const photos = await getSeriesPhotosLive(slug);
@@ -57,7 +59,7 @@ export default async function FramePage(props: PageProps<"/work/[slug]/[frame]">
           description: photo.alt,
           image: absoluteSrc(photo.src, SITE),
           url: `${SITE}${photoHref(photo)}`,
-          creator: PERSON,
+          creator: person,
           isPartOf: { "@type": "CreativeWorkSeries", name: series.title, url: `${SITE}/work/${slug}` },
         }}
       />

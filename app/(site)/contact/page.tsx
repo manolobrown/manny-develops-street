@@ -1,10 +1,13 @@
 import { Suspense } from "react";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { ContactForm } from "@/components/forms/ContactForm";
+import { getSiteContent } from "@/lib/site-content";
 
 export const metadata = { title: "Contact" };
 
-export default function ContactPage() {
+export default async function ContactPage() {
+  // Addresses and location are edited in /admin/site.
+  const { contact } = await getSiteContent();
   return (
     <>
       <PageHeader
@@ -25,18 +28,11 @@ export default function ContactPage() {
               For anything fast or specific:
             </p>
             <div className="flex flex-col gap-3 pt-2">
-              <a
-                href="mailto:hi@mannydevelops.com"
-                className="font-sans text-[18px] text-ink underline decoration-line-soft underline-offset-4 hover:text-accent hover:decoration-accent"
-              >
-                hi@mannydevelops.com
-              </a>
-              <a
-                href="mailto:editorial@mannydevelops.com"
-                className="font-sans text-[18px] text-ink underline decoration-line-soft underline-offset-4 hover:text-accent hover:decoration-accent"
-              >
-                editorial@mannydevelops.com
-              </a>
+              {[contact.email, contact.editorialEmail].map((email) => (
+                <a key={email} href={`mailto:${email}`} className="font-sans text-[18px] text-ink underline decoration-line-soft underline-offset-4 hover:text-accent hover:decoration-accent">
+                  {email}
+                </a>
+              ))}
             </div>
           </div>
 
@@ -45,7 +41,7 @@ export default function ContactPage() {
               Where I work
             </h2>
             <p className="m-0 font-sans font-light text-[17px] leading-[1.55] text-ink-2">
-              Based in Manhattan, NYC.
+              Based in {contact.location}.
             </p>
           </div>
 

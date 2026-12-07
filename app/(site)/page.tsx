@@ -5,7 +5,8 @@ import { JsonLd } from "@/components/seo/JsonLd";
 import { SERIES } from "@/content/series";
 import { photoBySrc, photoHref, seriesCover, type Photo as PhotoData } from "@/lib/photos";
 import { getAllPhotosLive } from "@/lib/photos-live";
-import { PERSON, SITE, SITE_NAME } from "@/lib/site";
+import { SITE, SITE_NAME } from "@/lib/site";
+import { getPerson } from "@/lib/site-content";
 
 const LEAD = "/images/work/shadow-play/shadow-play-8.jpg";
 
@@ -43,6 +44,7 @@ function mustFind(src: string): PhotoData {
 export const revalidate = 3600;
 
 export default async function HomePage() {
+  const person = await getPerson();
   const lead = mustFind(LEAD);
   const rows = SELECTED_ROWS.map((row) => row.map(mustFind));
   const selected = rows.flat();
@@ -57,7 +59,7 @@ export default async function HomePage() {
           "@type": "WebSite",
           name: SITE_NAME,
           url: SITE,
-          author: PERSON,
+          author: person,
         }}
       />
 

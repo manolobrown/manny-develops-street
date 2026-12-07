@@ -1,10 +1,11 @@
 import Link from "next/link";
-import { INSTAGRAM } from "@/lib/site";
+import { getSiteContent } from "@/lib/site-content";
 import { CookieSettingsButton } from "@/components/analytics/Analytics";
 
 type Column = { heading: string; items: Array<{ label: string; href?: string }> };
 
-const COLUMNS: Column[] = [
+// Instagram and the email come from /admin/site.
+const columns = (instagram: string, email: string): Column[] => [
   {
     heading: "The work",
     items: [
@@ -24,7 +25,7 @@ const COLUMNS: Column[] = [
   {
     heading: "Connect",
     items: [
-      { label: "Instagram", href: INSTAGRAM },
+      { label: "Instagram", href: instagram },
       { label: "Newsletter", href: "/#newsletter" },
       { label: "Contact", href: "/contact" },
     ],
@@ -33,12 +34,13 @@ const COLUMNS: Column[] = [
     heading: "Office",
     items: [
       { label: "New York, NY" },
-      { label: "hi@mannydevelops.com" },
+      { label: email, href: `mailto:${email}` },
     ],
   },
 ];
 
-export function Footer() {
+export async function Footer() {
+  const { contact } = await getSiteContent();
   return (
     <footer className="border-t border-line-soft px-pad pt-14 pb-8">
       <div className="flex items-center gap-5 border-b border-line-hair pb-8">
@@ -53,7 +55,7 @@ export function Footer() {
       </div>
 
       <div className="grid grid-cols-2 gap-9 border-b border-line-hair py-9 md:grid-cols-4">
-        {COLUMNS.map((col) => (
+        {columns(contact.instagram, contact.email).map((col) => (
           <div key={col.heading}>
             <h4 className="mb-3.5 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-3">
               {col.heading}
