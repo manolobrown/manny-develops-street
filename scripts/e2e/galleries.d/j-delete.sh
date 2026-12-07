@@ -9,11 +9,11 @@ admin_delete() { # confirm-text → "code location"
 }
 gallery_status() { code -H "$AUTH" "$BASE/api/lr/galleries/$DG"; }
 
-expect_match "admin page shows the delete form" 'Delete gallery…' "$(curl -s -u "admin:$ADMIN_PW" "$BASE/admin/galleries/$DG")"
+expect_match "admin page shows the delete form" 'Delete forever' "$(curl -s -u "admin:$ADMIN_PW" "$BASE/admin/galleries/$DG?tab=settings")"
 expect "delete without the admin password → 401" 401 "$(code --data-urlencode "confirm=E2E Delete Me" "$BASE/admin/galleries/$DG/delete")"
 expect_match "wrong title → back to the gallery page" '^303 .*/admin/galleries/'"$DG"'\?delete=mismatch' "$(admin_delete "Something else")"
 expect "wrong title deletes nothing" 200 "$(gallery_status)"
-expect_match "mismatch is explained" "didn&#x27;t match|didn't match" "$(curl -s -u "admin:$ADMIN_PW" "$BASE/admin/galleries/$DG?delete=mismatch")"
+expect_match "mismatch is explained" "didn(&#x27;|'|’)t match" "$(curl -s -u "admin:$ADMIN_PW" "$BASE/admin/galleries/$DG?delete=mismatch")"
 expect "empty confirmation deletes nothing" 200 "$(admin_delete "" >/dev/null; gallery_status)"
 expect_match "matching title (any case/spacing) → back to the list" '^303 .*/admin/galleries\?deleted=1$' "$(admin_delete "  e2e   delete me ")"
 expect "gallery is gone from the API" 404 "$(gallery_status)"

@@ -467,6 +467,8 @@ export type GallerySummary = Gallery & {
   visitors: number;
   comments: number;
   createdAt: string;
+  /** The link-preview cover, or the first photo; null for an empty gallery. */
+  cover: { src: string; width: number; height: number; blurDataURL: string } | null;
 };
 
 export async function adminGallerySummaries(): Promise<GallerySummary[]> {
@@ -475,10 +477,27 @@ export async function adminGallerySummaries(): Promise<GallerySummary[]> {
       (select count(*)::int from gallery_photos p where p.gallery_id = g.id) as photos,
       (select count(*)::int from gallery_favorites f join gallery_photos p on p.id = f.photo_id where p.gallery_id = g.id) as favorites,
       (select count(*)::int from gallery_visitors v where v.gallery_id = g.id) as visitors,
-      (select count(*)::int from comments c join gallery_photos p on p.id = c.photo_id where p.gallery_id = g.id) as comments
+      (select count(*)::int from comments c join gallery_photos p on p.id = c.photo_id where p.gallery_id = g.id) as comments,
+      c.src as cover_src, c.width as cover_width, c.height as cover_height, c.blur_data_url as cover_blur
     from galleries g
+    left join lateral (
+      select p.src, p.width, p.height, p.blur_data_url from gallery_photos p
+      where p.gallery_id = g.id
+      order by (p.id = g.cover_photo_id) desc nulls last, p.captured_at asc nulls last, p.published_at asc, p.id asc
+      limit 1
+    ) c on true
     order by g.created_at desc
-  `) as (GalleryRow & { photos: number; favorites: number; visitors: number; comments: number; created_at: string | Date })[];
+  `) as (GalleryRow & {
+    photos: number;
+    favorites: number;
+    visitors: number;
+    comments: number;
+    created_at: string | Date;
+    cover_src: string | null;
+    cover_width: number | null;
+    cover_height: number | null;
+    cover_blur: string | null;
+  })[];
   return rows.map((r) => ({
     ...publicGallery(toGallery(r)),
     photos: r.photos,
@@ -486,6 +505,9 @@ export async function adminGallerySummaries(): Promise<GallerySummary[]> {
     visitors: r.visitors,
     comments: r.comments,
     createdAt: new Date(r.created_at).toISOString(),
+    cover: r.cover_src
+      ? { src: r.cover_src, width: r.cover_width ?? 1, height: r.cover_height ?? 1, blurDataURL: r.cover_blur ?? "" }
+      : null,
   }));
 }
 
