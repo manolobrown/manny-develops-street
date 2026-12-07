@@ -14,12 +14,13 @@ import {
   toPhoto,
 } from "@/lib/lr";
 import type { UploadedRow } from "@/lib/photos-live";
+import { withLrLog } from "@/lib/lr-log";
 
 /**
  * Republish: replace the image and metadata of a frame published earlier.
  * (POST, not PUT: Lightroom's LrHttp can only send multipart bodies by POST.)
  */
-export async function POST(request: Request, ctx: RouteContext<"/api/lr/photos/[id]">) {
+async function post(request: Request, ctx: RouteContext<"/api/lr/photos/[id]">) {
   const denied = requireToken(request);
   if (denied) return denied;
   const { id } = await ctx.params;
@@ -55,7 +56,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/lr/photos/[
 }
 
 /** Remove a frame from the site (Lightroom: remove from the published collection). */
-export async function DELETE(request: Request, ctx: RouteContext<"/api/lr/photos/[id]">) {
+async function remove(request: Request, ctx: RouteContext<"/api/lr/photos/[id]">) {
   const denied = requireToken(request);
   if (denied) return denied;
   const { id } = await ctx.params;
@@ -68,3 +69,7 @@ export async function DELETE(request: Request, ctx: RouteContext<"/api/lr/photos
   refreshPages();
   return Response.json({ ok: true, id, existed: true });
 }
+
+// Every call is recorded for /admin/lightroom.
+export const POST = withLrLog("photo.republish", post);
+export const DELETE = withLrLog("photo.delete", remove);

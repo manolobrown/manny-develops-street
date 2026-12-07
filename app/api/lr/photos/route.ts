@@ -15,9 +15,10 @@ import {
   toPhoto,
 } from "@/lib/lr";
 import type { UploadedRow } from "@/lib/photos-live";
+import { withLrLog } from "@/lib/lr-log";
 
 /** Publish a new frame from Lightroom into an existing series. */
-export async function POST(request: Request) {
+async function post(request: Request) {
   const denied = requireToken(request);
   if (denied) return denied;
 
@@ -53,3 +54,6 @@ export async function POST(request: Request) {
   }
   return jsonError("conflict", 409, "Couldn't allocate a frame number; publish again.");
 }
+
+// Every call is recorded for /admin/lightroom.
+export const POST = withLrLog("photo.publish", post);

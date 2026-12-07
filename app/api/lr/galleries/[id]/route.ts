@@ -1,6 +1,7 @@
 import { deleteGallery, galleryById, upsertGallery } from "@/lib/galleries/db";
 import { GalleryBody, galleryResult, passwordChange } from "@/lib/galleries/lr";
 import { jsonError, removeImage, requireToken } from "@/lib/lr";
+import { withLrLog } from "@/lib/lr-log";
 
 type Ctx = RouteContext<"/api/lr/galleries/[id]">;
 
@@ -12,7 +13,7 @@ export async function GET(request: Request, ctx: Ctx) {
 }
 
 /** Update title, description, downloads, names and password. A password change ends existing access. */
-export async function PUT(request: Request, ctx: Ctx) {
+async function put(request: Request, ctx: Ctx) {
   const denied = requireToken(request);
   if (denied) return denied;
   const { id } = await ctx.params;
@@ -23,7 +24,7 @@ export async function PUT(request: Request, ctx: Ctx) {
 }
 
 /** Delete the gallery with its photos, favorites, visitors and comments. */
-export async function DELETE(request: Request, ctx: Ctx) {
+async function remove(request: Request, ctx: Ctx) {
   const denied = requireToken(request);
   if (denied) return denied;
   const { id } = await ctx.params;
@@ -32,3 +33,7 @@ export async function DELETE(request: Request, ctx: Ctx) {
   await Promise.all(result.pathnames.map(removeImage));
   return Response.json({ ok: true, id, existed: true });
 }
+
+// Every call is recorded for /admin/lightroom.
+export const PUT = withLrLog("gallery.update", put);
+export const DELETE = withLrLog("gallery.delete", remove);

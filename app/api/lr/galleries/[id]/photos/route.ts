@@ -2,9 +2,10 @@ import { galleryById, insertGalleryPhoto, reportLightroomCover } from "@/lib/gal
 import { parsePhotoFields, photoUrl } from "@/lib/galleries/lr";
 import { formFields, imageInfo, jsonError, readImageUpload, removeImage, requireToken, storeImage } from "@/lib/lr";
 import { randomToken } from "@/lib/galleries/tokens";
+import { withLrLog } from "@/lib/lr-log";
 
 /** Publish a photo into a shared gallery. */
-export async function POST(request: Request, ctx: RouteContext<"/api/lr/galleries/[id]/photos">) {
+async function post(request: Request, ctx: RouteContext<"/api/lr/galleries/[id]/photos">) {
   const denied = requireToken(request);
   if (denied) return denied;
   const gallery = await galleryById((await ctx.params).id);
@@ -36,3 +37,6 @@ export async function POST(request: Request, ctx: RouteContext<"/api/lr/gallerie
     throw err;
   }
 }
+
+// Every call is recorded for /admin/lightroom.
+export const POST = withLrLog("gallery-photo.publish", post);

@@ -2,6 +2,7 @@ import { deleteGalleryPhoto, galleryById, galleryPhoto, moveGalleryPhoto, replac
 import { parsePhotoFields, photoUrl } from "@/lib/galleries/lr";
 import { randomToken } from "@/lib/galleries/tokens";
 import { formFields, imageInfo, jsonError, readImageUpload, removeImage, requireToken, storeImage } from "@/lib/lr";
+import { withLrLog } from "@/lib/lr-log";
 
 type Ctx = RouteContext<"/api/lr/gallery-photos/[photoId]">;
 
@@ -16,7 +17,7 @@ export async function GET(request: Request, ctx: Ctx) {
 }
 
 /** Republish: replace a gallery photo's image and metadata (POST: LrHttp sends multipart only by POST). */
-export async function POST(request: Request, ctx: Ctx) {
+async function post(request: Request, ctx: Ctx) {
   const denied = requireToken(request);
   if (denied) return denied;
   const { photoId } = await ctx.params;
@@ -58,7 +59,7 @@ export async function POST(request: Request, ctx: Ctx) {
 }
 
 /** Remove a photo from its gallery (and its favorites and comments). */
-export async function DELETE(request: Request, ctx: Ctx) {
+async function remove(request: Request, ctx: Ctx) {
   const denied = requireToken(request);
   if (denied) return denied;
   const { photoId } = await ctx.params;
@@ -66,3 +67,7 @@ export async function DELETE(request: Request, ctx: Ctx) {
   if (pathname) await removeImage(pathname);
   return Response.json({ ok: true, id: photoId, existed: !!pathname });
 }
+
+// Every call is recorded for /admin/lightroom.
+export const POST = withLrLog("gallery-photo.republish", post);
+export const DELETE = withLrLog("gallery-photo.delete", remove);

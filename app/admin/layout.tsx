@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Sidebar, type NavItem } from "@/components/admin/Sidebar";
 import { pendingCommentCount } from "@/lib/admin/dashboard";
+import { lrErrorCount } from "@/lib/admin/lightroom";
 
 // Every admin page is private (proxy.ts Basic Auth) and always fresh.
 export const metadata: Metadata = {
@@ -11,12 +12,13 @@ export const dynamic = "force-dynamic";
 
 export default async function AdminLayout(props: LayoutProps<"/admin">) {
   // The badge is a nicety: a database hiccup shouldn't take the admin down.
-  const pending = await pendingCommentCount().catch(() => 0);
+  const [pending, lrErrors] = await Promise.all([pendingCommentCount().catch(() => 0), lrErrorCount()]);
   const items: NavItem[] = [
     { href: "/admin", title: "Dashboard" },
     { href: "/admin/galleries", title: "Galleries" },
     { href: "/admin/portfolio", title: "Portfolio" },
     { href: "/admin/comments", title: "Comments", count: pending },
+    { href: "/admin/lightroom", title: "Lightroom", count: lrErrors, alarm: true },
   ];
 
   return (

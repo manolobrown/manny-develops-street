@@ -5,6 +5,7 @@ import { GALLERY_PHOTO_ID } from "@/lib/galleries/lr";
 import { jsonError, requireToken } from "@/lib/lr";
 import { findPhotoByIdLive } from "@/lib/photos-live";
 import { SITE_NAME } from "@/lib/site";
+import { withLrLog } from "@/lib/lr-log";
 
 /** Portfolio frame ids ("adk-10") or shared-gallery photo ids ("gp…"). */
 const ID_RE = new RegExp(`^(?:[a-z]+-\\d+|${GALLERY_PHOTO_ID.source.slice(1, -1)})$`);
@@ -31,7 +32,7 @@ export async function GET(request: Request) {
 const Body = z.object({ photoId: z.string().regex(ID_RE), body: z.string().trim().min(1).max(2000) });
 
 /** A comment typed in Lightroom: posted as the photographer, already approved. */
-export async function POST(request: Request) {
+async function post(request: Request) {
   const denied = requireToken(request);
   if (denied) return denied;
   const parsed = Body.safeParse(await request.json().catch(() => null));
@@ -46,3 +47,6 @@ export async function POST(request: Request) {
   const id = await createOwnerComment(photoId, SITE_NAME, body);
   return Response.json({ ok: true, id }, { status: 201 });
 }
+
+// Every call is recorded for /admin/lightroom.
+export const POST = withLrLog("comment.post", post);

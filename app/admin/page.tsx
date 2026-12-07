@@ -9,6 +9,8 @@ import {
   galleriesMissingAlt,
   pendingCommentCount,
 } from "@/lib/admin/dashboard";
+import { lrStatus } from "@/lib/admin/lightroom";
+import { ago } from "@/lib/admin/lr-group";
 import { adminGallerySummaries } from "@/lib/galleries/db";
 import { getAllPhotos } from "@/lib/photos";
 
@@ -18,27 +20,29 @@ export const metadata: Metadata = { title: { absolute: "Dashboard · Admin" } };
 type Task = { href: string; title: string; detail: string };
 
 export default async function AdminDashboard() {
-  const [totals, pending, duplicates, missingAlt, galleries] = await Promise.all([
+  const [totals, pending, duplicates, missingAlt, galleries, lr] = await Promise.all([
     dashboardTotals(),
     pendingCommentCount(),
     duplicateGalleries(),
     galleriesMissingAlt(),
     adminGallerySummaries(),
+    lrStatus(),
   ]);
   const portfolioPhotos = getAllPhotos().length + totals.livePortfolioPhotos;
 
   // Everything that needs a decision, each linking to where it gets fixed.
   const tasks: Task[] = [
+    ...(lr.errors7d
+      ? [{ href: "/admin/lightroom?filter=errors", title: `Lightroom hit ${plural(lr.errors7d, "error")} this week`, detail: "Lightroom" }]
+      : []),
     ...(pending
       ? [{ href: "/admin/comments", title: `${plural(pending, "comment")} waiting for approval`, detail: "Portfolio" }]
       : []),
-    ...duplicates.flatMap((d) =>
-      d.galleries.map((g, i) => ({
-        href: `/admin/galleries/${g.id}`,
-        title: `“${d.title}” exists ${d.galleries.length} times`,
-        detail: `Copy ${i + 1} · ${plural(g.photos, "photo")}`,
-      })),
-    ),
+    ...duplicates.map((d) => ({
+      href: "/admin/lightroom",
+      title: `“${d.title}” exists ${d.galleries.length} times`,
+      detail: "Possible duplicate",
+    })),
     ...missingAlt.map((m) => ({
       href: `/admin/galleries/${m.galleryId}`,
       title: `${plural(m.count, "photo")} without alt text`,
@@ -49,7 +53,10 @@ export default async function AdminDashboard() {
   const today = new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
 
   return (
-    <AdminPage title="Dashboard" meta={today}>
+    <AdminPage
+      title="Dashboard"
+      meta={`${today} · ${lr.lastPublish ? `Lightroom last published ${ago(lr.lastPublish)}` : "No Lightroom publishes logged yet"}`}
+    >
       <dl className="-mt-8 grid grid-cols-2 border-b border-line-hair md:grid-cols-4">
         {[
           ["Galleries", totals.galleries, "/admin/galleries"],
