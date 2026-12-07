@@ -4,7 +4,7 @@ import { ThemeProvider } from "@/components/theme/ThemeProvider";
 import "./globals.css";
 import { SITE } from "@/lib/site";
 import { ConsentedAnalytics } from "@/components/analytics/Analytics";
-import { VercelAnalytics } from "@/components/analytics/VercelAnalytics";
+import { VercelAnalytics, VercelSpeedInsights } from "@/components/analytics/VercelAnalytics";
 
 const fraunces = Fraunces({
   subsets: ["latin"],
@@ -55,8 +55,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           {children}
           <ConsentedAnalytics />
         </ThemeProvider>
-        {/* Cookieless, so it needs no consent. Gallery URLs are redacted. */}
+        {/* Both cookieless, so they need no consent. Gallery URLs are redacted. */}
         <VercelAnalytics />
+        <VercelSpeedInsights />
       </body>
     </html>
   );
