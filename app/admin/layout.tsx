@@ -1,0 +1,28 @@
+import type { Metadata } from "next";
+import { Sidebar, type NavItem } from "@/components/admin/Sidebar";
+import { pendingCommentCount } from "@/lib/admin/dashboard";
+
+// Every admin page is private (proxy.ts Basic Auth) and always fresh.
+export const metadata: Metadata = {
+  title: { default: "Admin", template: "%s · Admin" },
+  robots: { index: false, follow: false },
+};
+export const dynamic = "force-dynamic";
+
+export default async function AdminLayout(props: LayoutProps<"/admin">) {
+  // The badge is a nicety: a database hiccup shouldn't take the admin down.
+  const pending = await pendingCommentCount().catch(() => 0);
+  const items: NavItem[] = [
+    { href: "/admin", title: "Dashboard" },
+    { href: "/admin/galleries", title: "Galleries" },
+    { href: "/admin/comments", title: "Comments", count: pending },
+  ];
+
+  return (
+    // Pinned dark, whatever theme the visitor picked on the public site.
+    <div data-theme="dark" className="flex min-h-dvh flex-col bg-bg text-ink md:flex-row">
+      <Sidebar items={items} />
+      {props.children}
+    </div>
+  );
+}

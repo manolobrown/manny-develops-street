@@ -12,7 +12,9 @@
    street-red #C0392B accent.
    ──────────────────────────────────────────────────────────────────────── */
 
-:root {
+/* [data-theme="dark"] repeats the defaults so a subtree (the admin) can pin
+   itself dark even when the visitor picked the light theme. */
+:root, [data-theme="dark"] {
   --hp-bg:        #111111;
   --hp-bg-2:      #181818;
   --hp-fg:        #f4f1ec;
