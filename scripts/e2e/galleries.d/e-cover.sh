@@ -20,10 +20,10 @@ X=$(upload "$RG" "$TMP/a.jpg" -F 'alt=X' -F 'cover=0' | jq -r .id)
 Y=$(upload "$RG" "$TMP/b.jpg" -F 'alt=Y' -F 'cover=1' | jq -r .id)
 Z=$(upload "$RG" "$TMP/c.jpg" -F 'alt=Z' -F 'cover=0' | jq -r .id)
 cover() { curl -s -H "$AUTH" "$BASE/api/lr/galleries/$RG" | jq -r '"\(.coverPhotoId)/\(.coverSource)"'; }
-site_cover() { curl -s -o /dev/null -w '%{http_code}' -u "admin:$ADMIN_PW" --data-urlencode "photoId=$1" "$BASE/admin/galleries/$RG/cover"; }
+site_cover() { curl -s -o /dev/null -w '%{http_code}' -b "$ADMIN_JAR" --data-urlencode "photoId=$1" "$BASE/admin/galleries/$RG/cover"; }
 republish() { curl -s -o /dev/null -H "$AUTH" -F "photo=@$TMP/a.jpg;type=image/jpeg" -F "alt=$1" -F "cover=$2" "$BASE/api/lr/gallery-photos/$1"; }
 expect "keyword in Lightroom sets the cover" "$Y/lightroom" "$(cover)"
-expect "site cover without the admin password → 401" 401 "$(code --data-urlencode "photoId=$X" "$BASE/admin/galleries/$RG/cover")"
+expect "site cover signed out → sign-in redirect" 307 "$(code --data-urlencode "photoId=$X" "$BASE/admin/galleries/$RG/cover")"
 expect "site cover form redirects back to the gallery page" 303 "$(site_cover "$X")"
 expect "choosing on the site overrides the keyword" "$X/site" "$(cover)"
 republish "$Y" 1
@@ -38,10 +38,10 @@ expect "site: use first photo" 303 "$(site_cover "")"
 expect "use first photo clears the cover" "null/null" "$(cover)"
 expect "a photo from another gallery can't be the cover" 400 "$(site_cover "gpAAAAAAAAAAAAAA")"
 site_cover "$Y" >/dev/null
-A=$(curl -s -u "admin:$ADMIN_PW" "$BASE/admin/galleries/$RG")
+A=$(curl -s -b "$ADMIN_JAR" "$BASE/admin/galleries/$RG")
 # Make cover is in the selection bar (client-side); the grid marks the current cover.
 expect_match "admin photos tab marks the cover" '>Cover<' "$A"
 # Where the cover came from, and the way back to the first photo, are on the Settings tab.
-A=$(curl -s -u "admin:$ADMIN_PW" "$BASE/admin/galleries/$RG?tab=settings")
+A=$(curl -s -b "$ADMIN_JAR" "$BASE/admin/galleries/$RG?tab=settings")
 expect_match "admin page marks the cover and says where it was chosen" 'chosen here' "$A"
 expect_match "admin page offers Use first photo" 'Use first photo' "$A"

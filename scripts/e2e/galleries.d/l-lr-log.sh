@@ -24,7 +24,7 @@ expect_match "photo publish is logged with the photo id" "^gallery-photo\.publis
 expect_match "failed publish is logged with the plugin's message" '^gallery-photo\.publish\|false\|400\|\|E2E Log\|Missing the photo file' "$(echo "$LOG" | sed -n 3p)"
 expect "calls without the token aren't logged" 3 "$(echo "$LOG" | grep -c .)"
 
-A=$(curl -s -u "admin:$ADMIN_PW" "$BASE/admin/lightroom")
+A=$(curl -s -b "$ADMIN_JAR" "$BASE/admin/lightroom")
 expect_match "admin log shows the publish" 'Published 1 photo to .{0,20}E2E Log' "$A"
 expect_match "admin log shows the failure" 'Missing the photo file' "$A"
-expect "admin log without auth → 401" 401 "$(code "$BASE/admin/lightroom")"
+expect "admin log signed out → sign-in redirect" 307 "$(code "$BASE/admin/lightroom")"

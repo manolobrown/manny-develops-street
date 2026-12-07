@@ -12,7 +12,8 @@ BASE=${1:-http://localhost:3000}
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 envval() { grep "^$1=" "$ROOT/.env.local" | head -1 | cut -d= -f2- | sed 's/^"//; s/"$//'; }
 TOKEN=$(envval LR_PUBLISH_TOKEN)
-ADMIN_PW=$(envval ADMIN_PASSWORD)
+E2E_EMAIL=$(envval E2E_ADMIN_EMAIL)
+E2E_PW=$(envval E2E_ADMIN_PASSWORD)
 TMP=$(mktemp -d)
 AUTH="Authorization: Bearer $TOKEN"
 CREATED="$TMP/created-galleries"
@@ -42,7 +43,9 @@ delete_created() {
   done < "$CREATED"
   : > "$CREATED"
 }
-cleanup() { delete_created; rm -rf "$TMP"; }
+# Sign the e2e admin out, so the run leaves no session behind.
+admin_sign_out() { [ -f "$ADMIN_JAR" ] && curl -s -o /dev/null -X POST -b "$ADMIN_JAR" -H "Origin: $BASE" "$BASE/api/auth/sign-out"; }
+cleanup() { delete_created; admin_sign_out; rm -rf "$TMP"; }
 trap cleanup EXIT
 
 # Test images
@@ -65,6 +68,20 @@ upload() { # galleryId file extra-curl-args...
   local g=$1 f=$2; shift 2
   curl -s -H "$AUTH" -F "photo=@$f;type=image/jpeg" "$@" "$BASE/api/lr/galleries/$g/photos"
 }
+
+# Admin pages need a signed-in admin (lib/admin/auth.ts). The suite uses its own
+# account (E2E_ADMIN_EMAIL / E2E_ADMIN_PASSWORD in .env.local, created with
+# npm run admin-user -- create). It's in ADMIN_EMAILS only locally, and local
+# development doesn't require a second factor, so a password sign-in is enough.
+ADMIN_JAR="$TMP/admin-jar"
+admin_sign_in() { # jar → HTTP status
+  curl -s -o /dev/null -w '%{http_code}' -c "$1" -H 'Content-Type: application/json' -H "Origin: $BASE" \
+    -d "$(jq -n --arg e "$E2E_EMAIL" --arg p "$E2E_PW" '{email:$e,password:$p}')" "$BASE/api/auth/sign-in/email"
+}
+if [ -z "$E2E_EMAIL" ] || [ -z "$E2E_PW" ]; then
+  echo "Set E2E_ADMIN_EMAIL and E2E_ADMIN_PASSWORD in .env.local (and add the email to ADMIN_EMAILS there)."; exit 1
+fi
+expect "e2e admin signs in" 200 "$(admin_sign_in "$ADMIN_JAR")"
 
 echo "A. Plugin API"
 expect "no token → 401" 401 "$(code -X POST "$BASE/api/lr/galleries")"
@@ -140,5 +157,5 @@ LOGLEFT=$(cd "$ROOT" && npx --no-install dotenv -e .env.local -- node --input-ty
   console.log(r.n);' "$IDS" "$RUN_STARTED" 2>/dev/null)
 expect "this run left nothing in the Lightroom log" 0 "$LOGLEFT"
 
-rm -rf "$TMP"; trap - EXIT
+admin_sign_out; rm -rf "$TMP"; trap - EXIT
 if [ "$FAILED" = 0 ]; then echo "ALL GALLERY CHECKS PASSED"; else echo "SOME GALLERY CHECKS FAILED"; exit 1; fi

@@ -1,36 +1,38 @@
+import { getSessionCookie } from "better-auth/cookies";
 import { NextResponse, type NextRequest } from "next/server";
 
 /**
- * HTTP Basic Auth for /admin. Any username; the password is ADMIN_PASSWORD.
- * Without ADMIN_PASSWORD set, /admin is closed entirely.
+ * First gate for /admin: no admin session cookie → the sign-in page, with
+ * ?next= so you land back where you were. This only checks that a cookie is
+ * present (no database here); the real check, of the session, the admin
+ * allow-list and the second factor, is requireAdmin() in every admin page,
+ * server action and route handler (lib/admin/auth.ts).
+ *
+ * Also sets headers that keep admin pages out of caches and frames.
  */
 export function proxy(request: NextRequest) {
-  const expected = process.env.ADMIN_PASSWORD;
-  const header = request.headers.get("authorization") ?? "";
-  if (expected && header.startsWith("Basic ")) {
-    let decoded = "";
-    try {
-      decoded = atob(header.slice(6));
-    } catch {
-      // Malformed header: fall through to the challenge.
-    }
-    const password = decoded.slice(decoded.indexOf(":") + 1);
-    if (decoded.includes(":") && safeEqual(password, expected)) return NextResponse.next();
+  const { pathname, search } = request.nextUrl;
+  const isLogin = pathname === "/admin/login" || pathname.startsWith("/admin/login/");
+
+  if (!isLogin && pathname.startsWith("/admin") && !getSessionCookie(request, { cookiePrefix: "mp_admin" })) {
+    const url = request.nextUrl.clone();
+    url.pathname = "/admin/login";
+    url.search = "";
+    // Only for page views; a fetch or form post gets the redirect without a return path.
+    if (request.method === "GET") url.searchParams.set("next", pathname + search);
+    return withSecurityHeaders(NextResponse.redirect(url));
   }
-  return new NextResponse("Authentication required", {
-    status: 401,
-    headers: { "WWW-Authenticate": 'Basic realm="Admin", charset="UTF-8"', "Cache-Control": "no-store" },
-  });
+  return withSecurityHeaders(NextResponse.next());
 }
 
-/** Constant-time string compare (length still leaks, which is fine for a random password). */
-function safeEqual(a: string, b: string) {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return diff === 0;
+function withSecurityHeaders(res: NextResponse) {
+  res.headers.set("Cache-Control", "no-store");
+  res.headers.set("X-Frame-Options", "DENY");
+  res.headers.set("Referrer-Policy", "no-referrer");
+  res.headers.set("X-Robots-Tag", "noindex, nofollow");
+  return res;
 }
 
 export const config = {
-  matcher: ["/admin", "/admin/:path*"],
+  matcher: ["/admin", "/admin/:path*", "/api/auth/:path*"],
 };

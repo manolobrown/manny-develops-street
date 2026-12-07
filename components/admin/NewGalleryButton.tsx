@@ -2,7 +2,7 @@
 
 import { useRef } from "react";
 import { useFormStatus } from "react-dom";
-import { createGallery } from "@/app/admin/galleries/actions";
+import { createGallery } from "@/app/admin/(console)/galleries/actions";
 import { btn, input, label } from "./ui";
 
 function Submit() {

@@ -45,7 +45,7 @@ expect "hidden photo's page → 404" 404 "$(code "$BASE/g/$KS/$KP2")"
 expect "hidden photo can't be favorited" 404 "$(code -X PUT "$BASE/api/g/$KS/photos/$KP2/favorite")"
 expect "Lightroom still finds the hidden photo" 200 "$(code -H "$AUTH" "$BASE/api/lr/gallery-photos/$KP2")"
 
-ADMIN=$(curl -s -u "admin:$ADMIN_PW" "$BASE/admin/galleries/$KG")
+ADMIN=$(curl -s -b "$ADMIN_JAR" "$BASE/admin/galleries/$KG")
 expect_match "admin still lists the hidden photo" "$KP2" "$ADMIN"
 
 # "Revert to Lightroom": drop the override, and the Lightroom value is back.
