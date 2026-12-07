@@ -10,6 +10,8 @@ const nextConfig: NextConfig = {
     remotePatterns: [
       { protocol: "https", hostname: "*.public.blob.vercel-storage.com", pathname: "/work/**" },
       { protocol: "https", hostname: "*.public.blob.vercel-storage.com", pathname: "/galleries/**" },
+      // The about-page headshot, when replaced in /admin/site.
+      { protocol: "https", hostname: "*.public.blob.vercel-storage.com", pathname: "/site/**" },
     ],
   },
   async headers() {

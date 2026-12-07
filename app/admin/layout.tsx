@@ -19,6 +19,7 @@ export default async function AdminLayout(props: LayoutProps<"/admin">) {
     { href: "/admin/portfolio", title: "Portfolio" },
     { href: "/admin/comments", title: "Comments", count: pending },
     { href: "/admin/lightroom", title: "Lightroom", count: lrErrors, alarm: true },
+    { href: "/admin/site", title: "Site" },
   ];
 
   return (

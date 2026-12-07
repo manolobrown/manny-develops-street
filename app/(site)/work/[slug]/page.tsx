@@ -7,7 +7,8 @@ import { JsonLd } from "@/components/seo/JsonLd";
 import { SERIES, findSeries } from "@/content/series";
 import { photoHref, seriesCover } from "@/lib/photos";
 import { absoluteSrc, getSeriesPhotosLive } from "@/lib/photos-live";
-import { PERSON, SITE } from "@/lib/site";
+import { SITE } from "@/lib/site";
+import { getPerson } from "@/lib/site-content";
 
 export const revalidate = 3600;
 
@@ -33,6 +34,7 @@ export async function generateMetadata(props: PageProps<"/work/[slug]">): Promis
 }
 
 export default async function SeriesPage(props: PageProps<"/work/[slug]">) {
+  const person = await getPerson();
   const { slug } = await props.params;
   const series = findSeries(slug);
   if (!series) notFound();
@@ -58,7 +60,7 @@ export default async function SeriesPage(props: PageProps<"/work/[slug]">) {
           name: series.title,
           description: series.description,
           url: `${SITE}/work/${slug}`,
-          creator: PERSON,
+          creator: person,
           image: photos.map((p) => ({
             "@type": "ImageObject",
             contentUrl: absoluteSrc(p.src, SITE),

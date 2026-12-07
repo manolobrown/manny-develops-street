@@ -1,31 +1,33 @@
 import Image from "next/image";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { JsonLd } from "@/components/seo/JsonLd";
-import { PERSON } from "@/lib/site";
+import type { Metadata } from "next";
+import { getPerson, getSiteContent } from "@/lib/site-content";
 
-export const metadata = {
-  title: "About",
-  description: "Manuel Peña is a New York street photographer working in six ongoing series.",
-  alternates: { canonical: "/about" },
-};
+// Copy is edited in /admin/site.
+export async function generateMetadata(): Promise<Metadata> {
+  const { seo } = await getSiteContent();
+  return { title: "About", description: seo.aboutDescription, alternates: { canonical: "/about" } };
+}
 
-export default function AboutPage() {
+export default async function AboutPage() {
+  const [{ about }, person] = await Promise.all([getSiteContent(), getPerson()]);
   return (
     <>
-      <JsonLd data={{ "@context": "https://schema.org", ...PERSON }} />
+      <JsonLd data={{ "@context": "https://schema.org", ...person }} />
       <PageHeader
         label="About"
         mastCenter="Statement · Bio"
         mastRight={<span>Working since 2016</span>}
         title="Manuel Peña"
-        lede="Brooklyn-born, Manhattan-based. Day job in tech, photographer every other waking hour since 2016."
+        lede={about.lede}
       />
 
       <section className="grid gap-12 px-pad py-pad-y md:grid-cols-[1fr_1.4fr] md:gap-16">
         <figure className="m-0 md:sticky md:top-[100px] md:self-start">
           <div className="relative aspect-[4/5] w-full overflow-hidden bg-bg-2">
             <Image
-              src="/images/headshot.jpg"
+              src={about.headshot.src}
               alt="Manuel Peña"
               fill
               sizes="(min-width: 768px) 40vw, 100vw"
@@ -33,7 +35,7 @@ export default function AboutPage() {
             />
           </div>
           <figcaption className="mt-3 font-mono text-[10.5px] uppercase tracking-[0.08em] text-ink-3">
-            Self-portrait · NYC · Aug 2024
+            {about.headshotCaption}
           </figcaption>
         </figure>
 
@@ -43,10 +45,10 @@ export default function AboutPage() {
               Artist statement
             </h2>
             <p className="m-0 font-sans font-light text-[clamp(20px,2.2vw,28px)] leading-[1.4] tracking-[-0.012em]">
-              I photograph what&apos;s already there.
+              {about.statementLead}
             </p>
-            <p className="m-0 font-sans font-light text-[17px] leading-[1.55] text-ink-2">
-              On the street, that means six ongoing series picked one neighborhood at a time, shot at the hour when something specific happens — a train line, a season, an hour of night — and staying there until something honest shows up.
+            <p className="m-0 font-sans font-light text-[17px] leading-[1.55] text-ink-2 whitespace-pre-line">
+              {about.statement}
             </p>
           </section>
 
@@ -54,8 +56,8 @@ export default function AboutPage() {
             <h2 className="m-0 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-3">
               Bio (short)
             </h2>
-            <p className="m-0 font-sans font-light text-[17px] leading-[1.55] text-ink-2">
-              Manuel Peña (b. 1979) is a New York street &amp; documentary photographer. His goal is to tell stories using light, shadow, composition and color. He has only one rule: shoot anything that interests you and the pieces will fall into place.
+            <p className="m-0 font-sans font-light text-[17px] leading-[1.55] text-ink-2 whitespace-pre-line">
+              {about.bio}
             </p>
           </section>
 
