@@ -57,6 +57,13 @@ function askHidden(prompt) {
         else value += ch;
       }
     };
+    // No keyboard and nothing piped in (e.g. run from a tool without a terminal):
+    // say so instead of waiting forever.
+    stdin.once("end", () => {
+      if (pending || value) return;
+      stdout.write("\n");
+      fail("No input to read the password from. Run this in your own terminal window (Terminal, iTerm…), not through a tool's command prompt.");
+    });
     stdin.setRawMode?.(true);
     stdin.setEncoding("utf8");
     stdin.on("data", onData);
