@@ -20,6 +20,6 @@ curl -s -o /dev/null -b "$JP" -c "$JP" -H 'Content-Type: application/json' -d '{
 R=$(curl -s -w ' [%{http_code}]' -X POST -b "$JP" -c "$JP" "$API/picks")
 expect_match "send picks → 200 with the count" '"count":2.*\[200\]' "$R"
 expect "send picks without access to a locked gallery → 404 for unknown gallery" 404 "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/g/zzzzzzzzzzzzzzzz/picks")"
-expect_match "admin shows the picks were sent" 'Picks sent' "$(curl -s -u "admin:$ADMIN_PW" "$BASE/admin/galleries/$PG")"
+expect_match "admin shows the picks were sent" 'sent [0-9]+ picks' "$(curl -s -u "admin:$ADMIN_PW" "$BASE/admin/galleries/$PG?tab=activity")"
 picks >/dev/null; picks >/dev/null
 expect "4th send within an hour → 429" 429 "$(picks)"
